@@ -1,0 +1,143 @@
+export type Connection = {
+  url: string;
+  key: string;
+  model: string;
+  lamp: boolean;
+  fps: number;
+};
+export type Stats = { n: string; segments: string; visual: string; ms: string };
+type Reply = {
+  data?: { id: string }[];
+  lamp?: boolean;
+  fps?: number;
+  error?: string;
+  stats?: Stats;
+  answer?: string;
+};
+export async function api(
+  auth: Pick<Connection, "key" | "url">,
+  op: string,
+  fields: Record<string, string> = {},
+) {
+  const response = await fetch("/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: auth.url, key: auth.key, op, ...fields }),
+  });
+  const result: Reply = await response.json();
+  if (!response.ok || result.error)
+    throw Error(result.error || "응답을 확인하세요.");
+  return result;
+}
+
+function snapshot(video: HTMLVideoElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 448;
+  canvas.height = 336;
+  const ctx = canvas.getContext("2d")!;
+  const w = video.videoWidth,
+    h = video.videoHeight;
+  if (!w || !h) throw Error("카메라 입력이 없습니다.");
+  const scale = Math.min(448 / w, 336 / h);
+  ctx.fillRect(0, 0, 448, 336);
+  ctx.drawImage(
+    video,
+    (448 - w * scale) / 2,
+    (336 - h * scale) / 2,
+    w * scale,
+    h * scale,
+  );
+  return canvas.toDataURL("image/jpeg", 0.88).split(",")[1];
+}
+
+// 한 번에 한 요청만 보내고 다음 프레임보다 질문을 먼저 처리한다.
+export class Camera {
+  private session = crypto.randomUUID().replaceAll("-", "");
+  private stopped = false;
+  private timer?: number;
+  private running?: Promise<void>;
+  private pending = "";
+  private stream?: MediaStream;
+  constructor(
+    private video: HTMLVideoElement,
+    private connection: Connection,
+    private onFrame: (stats?: Stats) => void,
+    private onAnswer: (text: string, elapsed: number) => void,
+    private onError: (e: Error) => void,
+  ) {}
+  async start() {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: false,
+    });
+    if (this.stopped) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    this.stream = stream;
+    this.video.srcObject = stream;
+    stream.getVideoTracks()[0].onended = () =>
+      this.onError(Error("카메라 연결이 끊겼습니다."));
+    await this.video.play();
+    if (this.stopped) return;
+    if (this.connection.lamp) this.tick();
+    else this.onFrame();
+  }
+  ask(question: string) {
+    this.pending = question;
+    this.tick();
+  }
+  private tick() {
+    clearTimeout(this.timer);
+    if (this.running || this.stopped) return;
+    const start = performance.now();
+    this.running = this.send(start)
+      .catch(this.onError)
+      .finally(() => {
+        this.running = undefined;
+        if (!this.stopped && (this.pending || this.connection.lamp)) {
+          const delay = this.pending
+            ? 0
+            : Math.max(
+                0,
+                1000 / this.connection.fps - (performance.now() - start),
+              );
+          this.timer = window.setTimeout(() => this.tick(), delay);
+        }
+      });
+  }
+  private async send(start: number) {
+    const { connection: c, pending: question, session } = this;
+    if (question) {
+      const result = c.lamp
+        ? await api(c, "ask", { session, question })
+        : await api(c, "chat", {
+            question,
+            model: c.model,
+            jpeg: snapshot(this.video),
+          });
+      this.pending = "";
+      if (!this.stopped)
+        this.onAnswer(
+          result.answer || "빈 답변",
+          Math.round(performance.now() - start),
+        );
+    } else {
+      const result = await api(c, "frame", {
+        session,
+        jpeg: snapshot(this.video),
+      });
+      if (!this.stopped) this.onFrame(result.stats);
+    }
+  }
+  async stop() {
+    if (this.stopped) return;
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.video.srcObject = null;
+    await this.running;
+    if (this.connection.lamp && this.stream)
+      await api(this.connection, "end", { session: this.session });
+  }
+}
