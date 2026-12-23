@@ -84,6 +84,14 @@ test(
       requests.at(-1).body.messages[0].content[0].image_url.url,
       "data:image/jpeg;base64," + jpeg,
     );
+    assert.equal(requests.at(-1).body.reasoning_effort, undefined);
+    await call({
+      op: "chat",
+      model: "muse-glimmer-1.5-30b-pi-agent",
+      jpeg,
+      question: "color?",
+    });
+    assert.equal(requests.at(-1).body.reasoning_effort, "low");
     const session = "a".repeat(32);
     for (const op of ["frame", "ask", "end"]) {
       const reply = await call({ op, session, jpeg, question: "before?" });

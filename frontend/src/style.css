@@ -185,3 +185,8 @@ video {
     padding: 22px 12px;
   }
 }
+
+select#mode {
+  width: auto;
+  cursor: pointer;
+}

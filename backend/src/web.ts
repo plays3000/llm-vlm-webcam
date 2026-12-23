@@ -86,6 +86,9 @@ app.post(
             ],
           },
         ],
+        ...(op.model === "muse-glimmer-1.5-30b-pi-agent"
+          ? { reasoning_effort: "low" }
+          : {}),
         temperature: 0,
         max_tokens: 768,
         stream: false,

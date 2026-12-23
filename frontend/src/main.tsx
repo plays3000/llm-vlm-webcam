@@ -4,11 +4,12 @@ import { Camera, api, type Stats } from "./camera";
 import "./style.css";
 
 function App() {
-  const [url, setUrl] = useState("http://100.126.249.120:18765/v1");
+  const [url, setUrl] = useState("http://100.126.249.120:8000/v1");
   const [key, setKey] = useState("");
   const [model, setModel] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [lamp, setLamp] = useState(false);
+  const [unified, setUnified] = useState(false);
   const [fps, setFps] = useState(2);
   const [status, setStatus] = useState(
     "신뢰하는 서버에만 연결하세요. 시작 버튼을 누르면 카메라가 켜집니다.",
@@ -63,6 +64,7 @@ function App() {
       setFps(rate);
       setModels(names);
       setModel(names[0]);
+      setUnified(result.lamp === true && result.chat === true);
       setLamp(result.lamp === true);
       setStatus(
         result.lamp
@@ -127,7 +129,11 @@ function App() {
     try {
       await current.start();
       if (first && camera.current === current)
-        setStatus("모델 로딩 중 · 첫 프레임은 1분 이상 걸릴 수 있습니다.");
+        setStatus(
+          unified
+            ? "첫 프레임 분석 중…"
+            : "모델 로딩 중 · 첫 프레임은 1분 이상 걸릴 수 있습니다.",
+        );
     } catch (e) {
       if (camera.current === current) void stop(e as Error);
     }
@@ -148,13 +154,39 @@ function App() {
         <h1>
           <b>◉</b> Radiance <small> / 카메라</small>
         </h1>
-        <span id="mode">
-          {!connected
-            ? "연결 전"
-            : lamp
-              ? "LAMP · 영상 기억"
-              : "일반 API · 현재 장면"}
-        </span>
+        {connected && unified ? (
+          <select
+            aria-label="영상 분석 방식"
+            id="mode"
+            value={lamp ? "lamp" : "chat"}
+            disabled={phase !== "idle"}
+            onChange={(e) => {
+              const remember = e.target.value === "lamp";
+              setLamp(remember);
+              if (remember) setModel(models[0]);
+              setStats(undefined);
+              setError("");
+              setStatus(
+                remember
+                  ? "시작하면 초당 " +
+                      fps +
+                      "장을 전송합니다. 종료하면 영상 기억을 지웁니다."
+                  : "질문할 때만 현재 화면 한 장을 전송합니다.",
+              );
+            }}
+          >
+            <option value="lamp">LAMP · 영상 기억</option>
+            <option value="chat">일반 API · 현재 장면</option>
+          </select>
+        ) : (
+          <span id="mode">
+            {!connected
+              ? "연결 전"
+              : lamp
+                ? "LAMP · 영상 기억"
+                : "일반 API · 현재 장면"}
+          </span>
+        )}
       </header>
       <section>
         <form className="connection" onSubmit={connect}>

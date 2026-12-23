@@ -5,10 +5,12 @@ export type Connection = {
   lamp: boolean;
   fps: number;
 };
-export type Stats = { n: string; segments: string; visual: string; ms: string };
+type Metric = number | string;
+export type Stats = { n: Metric; segments: Metric; visual: Metric; ms: Metric };
 type Reply = {
   data?: { id: string }[];
   lamp?: boolean;
+  chat?: boolean;
   fps?: number;
   error?: string;
   stats?: Stats;
