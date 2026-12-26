@@ -5,6 +5,13 @@ from vlm_agents_core.memory import EventLedger
 from vlm_agents_core.session import SessionStore
 
 
+def should_show_sidebar(width: int, *, explicit: bool | None = None) -> bool:
+    """OpenCode/Hermes pattern: sidebar only on wide terminals unless toggled."""
+    if explicit is not None:
+        return explicit
+    return width >= 120
+
+
 def format_header(provider, *, watch_state: str, stats=None) -> str:
     parts = [f"vlm-agents · {provider.model or '(모델 미선택)'}"]
     if getattr(provider, "lamp", False):

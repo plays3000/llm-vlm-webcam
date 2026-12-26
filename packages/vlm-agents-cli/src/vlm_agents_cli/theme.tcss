@@ -4,7 +4,7 @@ Screen {
     color: #e6edf3;
 }
 
-#header {
+#status-header {
     background: #16202a;
     color: #7ee8c7;
     padding: 0 1;
@@ -17,14 +17,14 @@ Screen {
 
 #chat-view {
     width: 1fr;
-    border: round #334155;
+    border: none;
     padding: 1;
 }
 
 #sidebar {
     width: 38;
-    border: round #334155;
-    padding: 1;
+    border-left: solid #334155;
+    padding: 0 1;
 }
 
 .panel-title {
@@ -46,6 +46,13 @@ Screen {
     height: 3;
     border: round #7ee8c7;
     margin: 1;
+}
+
+#status-bar {
+    background: #16202a;
+    color: #a5b9c2;
+    height: 1;
+    padding: 0 1;
 }
 
 ModalScreen {

@@ -52,7 +52,7 @@ class TestInteractiveTUI(unittest.IsolatedAsyncioTestCase):
             await app.command("/connect http://127.0.0.1:8000/v1")
             ui = VlmAgentsApp(app)
             async with ui.run_test(size=(100, 30)) as pilot:
-                ui.query_one("#input").value = "안녕"
+                ui.query_one("#input").text = "안녕"
                 await pilot.press("enter")
                 await pilot.pause()
                 chat = ui.query_one("#chat-view")

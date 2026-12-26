@@ -1,18 +1,27 @@
-"""Full-screen Textual application (OpenCode packages/tui analogue)."""
+"""Full-screen Textual application (OpenCode/Hermes layout patterns).
+
+Layout: status header, transcript + collapsible sidebar (wide terminals only),
+multi-line composer pinned to the bottom, persistent status line.
+"""
 from __future__ import annotations
 
+import time
+from collections import deque
 from pathlib import Path
 
 from textual.app import App as TextualApp, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Footer, Header, Input, Static
+from textual.events import Click
+from textual.widgets import Input, Static
 
 from .app import App, error_text
 from .command_palette import CommandPalette
 from .dialogs import HelpDialog, McpDialog, ModelDialog, SessionDialog, WatchDialog
-from .state import format_header
+from .state import format_header, should_show_sidebar
 from .widgets import ChatView, EventPanel, SessionPanel, WatchPanel
+from .widgets.composer import Composer, ComposerSubmitted
+from .widgets.status_bar import StatusBar
 
 
 class VlmAgentsApp(TextualApp):
@@ -20,6 +29,7 @@ class VlmAgentsApp(TextualApp):
     TITLE = "vlm-agents"
     BINDINGS = [
         Binding("ctrl+o", "palette", "명령 팔레트"),
+        Binding("ctrl+b", "toggle_sidebar", "사이드바 토글"),
         Binding("ctrl+q", "quit", "종료"),
         Binding("f1", "help", "도움말"),
     ]
@@ -27,28 +37,72 @@ class VlmAgentsApp(TextualApp):
     def __init__(self, app: App) -> None:
         super().__init__()
         self.agent = app
+        self._sidebar_explicit: bool | None = None
+        self._collapsed: set[str] = set()
+        self._busy = False
+        self._queue: deque[str] = deque()
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
         yield Static(id="status-header")
         with Horizontal(id="main"):
             yield ChatView()
             with Vertical(id="sidebar"):
-                yield Static("이벤트", classes="panel-title")
+                yield Static("▾ 이벤트", classes="panel-title", id="title-events")
                 yield EventPanel()
-                yield Static("감시", classes="panel-title")
+                yield Static("▾ 감시", classes="panel-title", id="title-watch")
                 yield WatchPanel()
-                yield Static("세션", classes="panel-title")
+                yield Static("▾ 세션", classes="panel-title", id="title-sessions")
                 yield SessionPanel()
-        yield Input(id="input", placeholder="질문 입력 (슬래시 명령 가능)")
-        yield Footer()
+        yield Composer()
+        yield StatusBar()
 
     async def on_mount(self) -> None:
+        self._apply_sidebar()
+        self._welcome()
         self._refresh()
         self.set_interval(0.5, self._refresh)
+        self.set_interval(0.1, self._tick_status)
+
+    def _welcome(self) -> None:
+        chat = self.query_one(ChatView)
+        chat.append_system("vlm-agents — Muse Glimmer 1.5 + Radiance LAMP")
+        chat.append_system("질문을 입력하거나 Ctrl+O로 명령 팔레트를 여세요. /help 도움말")
+
+    def on_resize(self, event) -> None:
+        self._apply_sidebar()
+
+    def _apply_sidebar(self) -> None:
+        sidebar = self.query_one("#sidebar")
+        sidebar.display = should_show_sidebar(self.size.width, explicit=self._sidebar_explicit)
+
+    def action_toggle_sidebar(self) -> None:
+        self._sidebar_explicit = not self.query_one("#sidebar").display
+        self._apply_sidebar()
+
+    def on_click(self, event: Click) -> None:
+        if isinstance(event.control, Static) and event.control.has_class("panel-title"):
+            panel_id = event.control.id.removeprefix("title-")
+            widget = {"events": EventPanel, "watch": WatchPanel, "sessions": SessionPanel}[panel_id]
+            target = self.query_one(widget)
+            target.display = not target.display
+            event.control.update(("▾ " if target.display else "▸ ") + event.control.renderable)
+
+    def _tick_status(self) -> None:
+        if len(self.screen_stack) > 1:
+            return
+        try:
+            bar = self.query_one(StatusBar)
+        except Exception:  # noqa: BLE001 - shutting down
+            return
+        bar.advance(model=self.agent.provider.model, watch_state=self.agent.state,
+                    event_count=len(self.agent.ledger.query()))
 
     def _refresh(self) -> None:
-        if len(self.screen_stack) > 1:  # modal dialog open: main widgets are hidden
+        if len(self.screen_stack) > 1:
+            return
+        try:
+            self.query_one("#status-header", Static)
+        except Exception:  # noqa: BLE001 - shutting down
             return
         stats = getattr(getattr(self.agent, "watcher", None), "last_stats", None)
         self.query_one("#status-header", Static).update(
@@ -57,25 +111,38 @@ class VlmAgentsApp(TextualApp):
         self.query_one(WatchPanel).refresh_from(rule=self.agent.rule, state=self.agent.state)
         self.query_one(SessionPanel).refresh_from(self.agent.sessions, current=self.agent.session_id)
 
-    async def on_input_submitted(self, event: Input.Submitted) -> None:
-        line = event.value.strip()
-        event.input.clear()
+    async def on_composer_submitted(self, event: ComposerSubmitted) -> None:
+        line = event.text.strip()
         if not line:
             return
         if line in ("/quit", "/exit"):
             self.exit()
             return
+        if self._busy:
+            self._queue.append(line)
+            self.query_one(ChatView).append_system(f"대기열에 추가됨 ({len(self._queue)}건)")
+            return
+        await self._run_line(line)
+
+    async def _run_line(self, line: str) -> None:
         chat = self.query_one(ChatView)
         if not line.startswith("/"):
             chat.append_user(line)
-        self.agent.on_chunk = chat.append_assistant
+        self._busy = True
+        self.query_one(StatusBar).set_busy(True)
+        self.agent.on_chunk = chat.stream_chunk
         try:
             await self.agent.command(line)
         except Exception as exc:  # noqa: BLE001 - surface errors in UI, keep app alive
             chat.append_system("오류 · " + error_text(exc))
         finally:
             self.agent.on_chunk = None
+            chat.flush()
+            self._busy = False
+            self.query_one(StatusBar).set_busy(False)
         self._refresh()
+        while self._queue:
+            await self._run_line(self._queue.popleft())
 
     def action_palette(self) -> None:
         async def on_pick(command: str | None) -> None:
