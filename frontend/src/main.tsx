@@ -3,25 +3,49 @@ import { createRoot } from "react-dom/client";
 import { Camera, api, type Stats } from "./camera";
 import "./style.css";
 
+const ticket =
+  location.host === "127.0.0.1:8766"
+    ? /^#session=([a-f0-9]{64})$/.exec(location.hash)?.[1]
+    : undefined;
+if (ticket) history.replaceState(null, "", location.pathname);
 function App() {
-  const [url, setUrl] = useState("http://100.126.249.120:8000/v1");
-  const [key, setKey] = useState("");
+  const [url, setUrl] = useState(
+    ticket ? "http://127.0.0.1:8000/v1" : "http://100.126.249.120:8000/v1",
+  );
+  const [key, setKey] = useState(ticket ?? "");
   const [model, setModel] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const [lamp, setLamp] = useState(false);
   const [unified, setUnified] = useState(false);
   const [fps, setFps] = useState(2);
   const [status, setStatus] = useState(
-    "신뢰하는 서버에만 연결하세요. 시작 버튼을 누르면 카메라가 켜집니다.",
+    ticket
+      ? "SSH 연결 준비 완료 · 연결 버튼을 누르세요."
+      : "신뢰하는 서버에만 연결하세요. 시작 버튼을 누르면 카메라가 켜집니다.",
   );
   const [error, setError] = useState("");
   const [phase, setPhase] = useState<
     "idle" | "connecting" | "starting" | "ready" | "closing"
   >("idle");
   const [stats, setStats] = useState<Stats>();
+  const [bilingual, setBilingual] = useState(true);
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
   const [chat, setChat] = useState<{ text: string; mine: boolean }[]>([]);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [deviceId, setDeviceId] = useState("");
+  const [thinking, setThinking] = useState(
+    () => localStorage.getItem("vlm-thinking") ?? "low",
+  );
+  const [cameraInfo, setCameraInfo] = useState("");
+  async function refreshDevices() {
+    try {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      setDevices(all.filter((d) => d.kind === "videoinput"));
+    } catch {
+      /* enumeration is best-effort; default camera still works */
+    }
+  }
   const video = useRef<HTMLVideoElement>(null);
   const camera = useRef<Camera | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -45,7 +69,7 @@ function App() {
     if (connected) {
       setModels([]);
       setModel("");
-      setKey("");
+      setKey(ticket ?? "");
       setChat([]);
       setQuestion("");
       setStats(undefined);
@@ -103,7 +127,8 @@ function App() {
     let first = true;
     const current = new Camera(
       video.current!,
-      { url, key, model, lamp, fps },
+      { url, key, model, lamp, fps, deviceId: deviceId || undefined,
+        reasoning_effort: thinking },
       (s) => {
         setStats(s);
         if (first) {
@@ -137,6 +162,13 @@ function App() {
     } catch (e) {
       if (camera.current === current) void stop(e as Error);
     }
+    void refreshDevices();
+    const track = video.current?.srcObject as MediaStream | null;
+    const settings = track?.getVideoTracks()[0]?.getSettings();
+    if (settings?.width && settings?.height)
+      setCameraInfo(
+        `${devices.find((d) => d.deviceId === deviceId)?.label || "기본 카메라"} · ${settings.width}×${settings.height}`,
+      );
   }
   function ask(e: FormEvent) {
     e.preventDefault();
@@ -146,8 +178,10 @@ function App() {
     setChat((old) => [...old, { text, mine: true }]);
     setQuestion("");
     setStatus("답변 생성 중…");
-    camera.current.ask(text);
+    camera.current.ask(text, bilingual);
   }
+  if (location.host === "127.0.0.1:8766" && !ticket)
+    return <main>SSH 터미널에 표시된 전체 링크를 다시 열어 주세요.</main>;
   return (
     <main>
       <header>
@@ -188,7 +222,41 @@ function App() {
           </span>
         )}
       </header>
+      <section className="dashboard" aria-label="대시보드">
+        <div className="card">
+          <small>서버</small>
+          <strong>{connected ? url : "미연결"}</strong>
+          <span>{connected ? (lamp ? "LAMP · 영상 기억" : "일반 API") : "연결 버튼을 누르세요"}</span>
+        </div>
+        <div className="card">
+          <small>카메라</small>
+          <strong>{active ? cameraInfo || "연결 중…" : "꺼짐"}</strong>
+          <span>{active ? `초당 ${fps}장 · 세션 ${phase}` : "카메라 시작을 누르세요"}</span>
+        </div>
+        <div className="card">
+          <small>모델</small>
+          <strong>{model || "—"}</strong>
+          <span>생각 단계: {thinking}</span>
+        </div>
+        <div className="card">
+          <small>프레임</small>
+          <strong>{stats ? `${stats.n} · 구간 ${stats.segments}` : "—"}</strong>
+          <span>{stats ? `영상 토큰 ${stats.visual} · ${stats.ms} ms` : "아직 프레임 없음"}</span>
+        </div>
+      </section>
       <section>
+        <div className="row presets">
+          <span>빠른 연결</span>
+          <button type="button" disabled={connected || !!ticket || phase !== "idle"}
+            onClick={() => { setUrl("http://127.0.0.1:8000/v1"); setKey(""); }}>
+            로컬 서버
+          </button>
+          <button type="button" disabled={connected || !!ticket || phase !== "idle"}
+            onClick={() => setUrl("http://100.126.249.120:8000/v1")}>
+            Tailscale
+          </button>
+          <small>로컬 서버는 키를 비워 두면 서버의 키 파일을 사용합니다.</small>
+        </div>
         <form className="connection" onSubmit={connect}>
           <label>
             Radiance 서버 URL
@@ -198,22 +266,56 @@ function App() {
               value={url}
               required
               autoComplete="off"
-              disabled={connected || phase !== "idle"}
+              disabled={!!ticket || connected || phase !== "idle"}
               onChange={(e) => setUrl(e.target.value)}
             />
           </label>
           <label>
-            API 키
+            {ticket ? "인증 방식" : "API 키"}
             <input
               id="key"
-              type="password"
-              value={key}
-              required
+              type={ticket ? "text" : "password"}
+              value={ticket ? "SSH · 서버 키 사용" : key}
               autoComplete="off"
-              placeholder="키 입력"
-              disabled={connected || phase !== "idle"}
+              placeholder="키 입력 (로컬 서버는 비워 둘 수 있음)"
+              disabled={!!ticket || connected || phase !== "idle"}
               onChange={(e) => setKey(e.target.value)}
             />
+          </label>
+          <label>
+            생각 단계
+            <select
+              id="thinking"
+              value={thinking}
+              disabled={phase !== "idle"}
+              onChange={(e) => {
+                setThinking(e.target.value);
+                localStorage.setItem("vlm-thinking", e.target.value);
+              }}
+            >
+              <option value="none">꺼짐 (빠른 답변)</option>
+              <option value="minimal">최소</option>
+              <option value="low">낮음</option>
+              <option value="medium">보통</option>
+              <option value="high">높음</option>
+              <option value="xhigh">최고</option>
+            </select>
+          </label>
+          <label>
+            카메라
+            <select
+              id="camera-device"
+              value={deviceId}
+              disabled={phase !== "idle"}
+              onChange={(e) => setDeviceId(e.target.value)}
+            >
+              <option value="">기본 카메라</option>
+              {devices.map((d, i) => (
+                <option key={d.deviceId} value={d.deviceId}>
+                  {d.label || `카메라 ${i + 1}`}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             모델
@@ -279,6 +381,15 @@ function App() {
               화면 지우기
             </button>
           </div>
+          <label className="bilingual">
+            <input
+              type="checkbox"
+              checked={bilingual}
+              disabled={pending}
+              onChange={(e) => setBilingual(e.target.checked)}
+            />
+            한국어와 러시아어로 답변
+          </label>
           <div id="log" ref={log} role="log">
             {chat.map((m, i) => (
               <p key={i} className={m.mine ? "mine" : ""}>

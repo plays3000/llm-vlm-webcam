@@ -11,6 +11,7 @@ class ChatRequest:
     messages: list[dict[str, Any]]
     stream: bool = False
     max_tokens: int = 1024
+    reasoning_effort: str | None = None
     tools: list[dict[str, Any]] | None = None
     tool_choice: str | dict[str, Any] | None = None
 

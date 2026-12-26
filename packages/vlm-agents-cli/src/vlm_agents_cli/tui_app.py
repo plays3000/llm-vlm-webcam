@@ -104,7 +104,8 @@ class VlmAgentsApp(TextualApp):
         except Exception:  # noqa: BLE001 - shutting down
             return
         bar.advance(model=self.agent.provider.model, watch_state=self.agent.state,
-                    event_count=len(self.agent.ledger.query()))
+                    event_count=len(self.agent.ledger.query()),
+                    reasoning_effort=getattr(self.agent, "reasoning_effort", "low"))
 
     def _refresh(self) -> None:
         if len(self.screen_stack) > 1:

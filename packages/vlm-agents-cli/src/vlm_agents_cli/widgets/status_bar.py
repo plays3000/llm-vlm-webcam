@@ -22,13 +22,17 @@ class StatusBar(Static):
         if not busy:
             self._started = None
 
-    def render_text(self, *, model: str, watch_state: str, event_count: int) -> str:
+    def render_text(self, *, model: str, watch_state: str, event_count: int,
+                    reasoning_effort: str = "low") -> str:
         elapsed = f" ⏱ {int(time.monotonic() - self._started)}s" if self._started else ""
         spinner = _SPINNER[self._tick % len(_SPINNER)] if self._busy else "●"
-        return (f"{spinner} {model or '(모델 미선택)'} · 감시 {watch_state} · 이벤트 {event_count}{elapsed}"
+        return (f"{spinner} {model or '(모델 미선택)'} · 생각 {reasoning_effort} · 감시 {watch_state}"
+                f" · 이벤트 {event_count}{elapsed}"
                 "  ·  Ctrl+O 팔레트 · Ctrl+B 사이드바 · F1 도움말")
 
-    def advance(self, *, model: str, watch_state: str, event_count: int) -> None:
+    def advance(self, *, model: str, watch_state: str, event_count: int,
+                reasoning_effort: str = "low") -> None:
         self._tick += 1
         self.update(self.render_text(model=model, watch_state=watch_state,
-                                     event_count=event_count))
+                                     event_count=event_count,
+                                     reasoning_effort=reasoning_effort))

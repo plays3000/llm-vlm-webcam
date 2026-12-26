@@ -4,6 +4,8 @@ export type Connection = {
   model: string;
   lamp: boolean;
   fps: number;
+  deviceId?: string;
+  reasoning_effort?: string;
 };
 type Metric = number | string;
 export type Stats = { n: Metric; segments: Metric; visual: Metric; ms: Metric };
@@ -20,8 +22,10 @@ export async function api(
   auth: Pick<Connection, "key" | "url">,
   op: string,
   fields: Record<string, string> = {},
+  signal?: AbortSignal,
 ) {
   const response = await fetch("/api", {
+    signal,
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url: auth.url, key: auth.key, op, ...fields }),
@@ -56,9 +60,11 @@ function snapshot(video: HTMLVideoElement) {
 export class Camera {
   private session = crypto.randomUUID().replaceAll("-", "");
   private stopped = false;
+  private controller = new AbortController();
   private timer?: number;
   private running?: Promise<void>;
   private pending = "";
+  private bilingual = false;
   private stream?: MediaStream;
   constructor(
     private video: HTMLVideoElement,
@@ -69,7 +75,9 @@ export class Camera {
   ) {}
   async start() {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: true,
+      video: this.connection.deviceId
+        ? { deviceId: { exact: this.connection.deviceId } }
+        : true,
       audio: false,
     });
     if (this.stopped) {
@@ -85,7 +93,8 @@ export class Camera {
     if (this.connection.lamp) this.tick();
     else this.onFrame();
   }
-  ask(question: string) {
+  ask(question: string, bilingual: boolean) {
+    this.bilingual = bilingual;
     this.pending = question;
     this.tick();
   }
@@ -111,17 +120,60 @@ export class Camera {
   private async send(start: number) {
     const { connection: c, pending: question, session } = this;
     if (question) {
-      const result = c.lamp
-        ? await api(c, "ask", { session, question })
-        : await api(c, "chat", {
-            question,
-            model: c.model,
-            jpeg: snapshot(this.video),
-          });
+      const jpeg = c.lamp ? "" : snapshot(this.video);
+      const ask = async (text: string) => {
+        const result = c.lamp
+          ? await api(
+              c,
+              "ask",
+              { session, question: text },
+              this.controller.signal,
+            )
+          : await api(
+              c,
+              "chat",
+              {
+                question: text,
+                model: c.model,
+                jpeg,
+                ...(c.reasoning_effort
+                  ? { reasoning_effort: c.reasoning_effort }
+                  : {}),
+              },
+              this.controller.signal,
+            );
+        return result.answer?.trim() || "";
+      };
+      const prompt = this.bilingual
+        ? question +
+          " (Answer in Korean first, then give the same answer in Russian. Include both languages.)"
+        : question;
+      let answer = await ask(prompt);
+      if (this.bilingual && answer && !this.stopped) {
+        const ko = /[가-힣]/,
+          ru = /[А-Яа-яЁё]/;
+        const clean = answer.replace(/한국어|Русский|по-русски/gi, "");
+        if (!ko.test(clean) || !ru.test(clean)) {
+          const missing = !ru.test(clean) ? "Russian" : "Korean";
+          const text = answer.replace(/\s+/g, " ");
+          const retry =
+            text.length <= 900
+              ? "Translate this answer into " + missing + " only: " + text
+              : question + " (Answer in " + missing + " only.)";
+          try {
+            const extra = await ask(retry);
+            if ((missing === "Russian" ? ru : ko).test(extra))
+              answer += "\n\n" + extra;
+            else answer += "\n\n[두 번째 언어의 답변을 확인하지 못했습니다.]";
+          } catch {
+            if (!this.stopped) answer += "\n\n[번역 요청 실패]";
+          }
+        }
+      }
       this.pending = "";
       if (!this.stopped)
         this.onAnswer(
-          result.answer || "빈 답변",
+          answer || "빈 답변",
           Math.round(performance.now() - start),
         );
     } else {
@@ -135,6 +187,7 @@ export class Camera {
   async stop() {
     if (this.stopped) return;
     this.stopped = true;
+    this.controller.abort();
     clearTimeout(this.timer);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.video.srcObject = null;

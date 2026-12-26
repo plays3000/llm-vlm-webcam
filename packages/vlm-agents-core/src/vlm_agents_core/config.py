@@ -15,6 +15,7 @@ class Config:
     camera: str = ""
     ntfy_url: str = ""
     ntfy_token: str = ""
+    reasoning_effort: str = "low"
     home: Path = field(default_factory=lambda: Path.home() / ".local" / "share" / "vlm-agents")
 
     @classmethod
@@ -26,6 +27,7 @@ class Config:
             camera=env.get("VLM_AGENTS_CAMERA", ""),
             ntfy_url=env.get("NTFY_URL", ""),
             ntfy_token=env.get("NTFY_TOKEN", ""),
+            reasoning_effort=env.get("VLM_AGENTS_REASONING_EFFORT", "low"),
             home=Path(env.get("VLM_AGENTS_HOME", str(Path.home() / ".local" / "share" / "vlm-agents"))),
         )
 
@@ -60,7 +62,7 @@ def load_config(path: Path | None, env: dict[str, str] | None = None) -> Config:
         # Built-in default so `vlm-agents` connects without any config file.
         cfg = Config(url="http://127.0.0.1:8000/v1", model=cfg.model, api_key=cfg.api_key,
                      camera=cfg.camera, ntfy_url=cfg.ntfy_url, ntfy_token=cfg.ntfy_token,
-                     home=cfg.home)
+                     reasoning_effort=cfg.reasoning_effort, home=cfg.home)
     if path is not None and Path(path).is_file():
         data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         server = data.get("server", {})
@@ -72,6 +74,7 @@ def load_config(path: Path | None, env: dict[str, str] | None = None) -> Config:
             camera=env.get("VLM_AGENTS_CAMERA") or server.get("camera", ""),
             ntfy_url=env.get("NTFY_URL") or notify.get("ntfy_url", ""),
             ntfy_token=env.get("NTFY_TOKEN") or notify.get("ntfy_token", ""),
+            reasoning_effort=env.get("VLM_AGENTS_REASONING_EFFORT") or server.get("reasoning_effort", "low"),
             home=Path(env.get("VLM_AGENTS_HOME", str(Path.home() / ".local" / "share" / "vlm-agents"))),
         )
     return cfg

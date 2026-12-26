@@ -190,3 +190,41 @@ select#mode {
   width: auto;
   cursor: pointer;
 }
+.bilingual {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+.bilingual input {
+  margin: 0;
+  width: auto;
+  accent-color: #78e9c4;
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.dashboard .card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid #334047;
+  border-radius: 12px;
+  background: #101619;
+  padding: 12px 14px;
+}
+.dashboard .card strong {
+  font-size: 15px;
+  word-break: break-all;
+}
+.dashboard .card span {
+  font-size: 13px;
+  color: #a5b9c2;
+}
+.presets {
+  margin-bottom: 14px;
+}

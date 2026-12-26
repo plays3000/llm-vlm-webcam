@@ -16,7 +16,7 @@ const root = resolve(
 const config = resolve(root, "yaml/lamp-muse.yaml");
 const { lamp, models } = parse(readFileSync(config, "utf8"));
 const key = readFileSync(
-  process.env.RADIANCE_API_KEY_FILE ?? resolve(homedir(), ".radiance_api_key"),
+  process.env.RADIANCE_API_KEY_FILE ?? resolve(homedir(), ".radiance-api-key"),
   "utf8",
 ).trim();
 if (!key || lamp.enabled !== true || Object.keys(models).length !== 1)
@@ -47,7 +47,10 @@ class Engine {
     this.child.stdin.on("error", () => this.child.kill());
   }
   async read(prefix: string) {
-    const timeout = setTimeout(() => this.child.kill("SIGKILL"), 225000);
+    const timeout =
+      prefix === "QA "
+        ? undefined
+        : setTimeout(() => this.child.kill("SIGKILL"), 225000);
     const output: string[] = [];
     try {
       while (true) {

@@ -27,8 +27,10 @@ def _build_app() -> tuple[App, httpx.AsyncClient, object]:
     home.mkdir(parents=True, exist_ok=True)
     http = httpx.AsyncClient(timeout=120, trust_env=False)
     provider = RadianceProvider(http, api_key=cfg.api_key)
-    return App(provider, SessionStore(home / "sessions.db"),
-               EventLedger(home / "events.db"), http=http), http, cfg
+    app = App(provider, SessionStore(home / "sessions.db"),
+              EventLedger(home / "events.db"), http=http)
+    app.reasoning_effort = cfg.reasoning_effort
+    return app, http, cfg
 
 
 async def _legacy_main() -> None:

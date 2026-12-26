@@ -74,6 +74,8 @@ class RadianceProvider:
             "stream": req.stream,
             "max_tokens": req.max_tokens,
         }
+        if req.reasoning_effort:
+            payload["reasoning_effort"] = req.reasoning_effort
         if req.tools is not None:
             payload["tools"] = req.tools
             payload["parallel_tool_calls"] = False
@@ -113,6 +115,8 @@ class RadianceProvider:
                 "stream": True,
                 "max_tokens": req.max_tokens,
             }
+            if req.reasoning_effort:
+                payload["reasoning_effort"] = req.reasoning_effort
             async with self.http.stream("POST", self.url + "/chat/completions",
                                         headers=self.header, json=payload) as r:
                 r.raise_for_status()

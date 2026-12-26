@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { session, question } from "../backend/dist/http.js";
 
 test("validate session and stdin record boundaries", () => {
@@ -92,6 +95,18 @@ test(
       question: "color?",
     });
     assert.equal(requests.at(-1).body.reasoning_effort, "low");
+    await call({
+      op: "chat",
+      model: "demo",
+      jpeg,
+      question: "color?",
+      reasoning_effort: "high",
+    });
+    assert.equal(requests.at(-1).body.reasoning_effort, "high");
+    assert.equal(
+      (await call({ op: "chat", model: "demo", jpeg, question: "x", reasoning_effort: "bogus" })).status,
+      400,
+    );
     const session = "a".repeat(32);
     for (const op of ["frame", "ask", "end"]) {
       const reply = await call({ op, session, jpeg, question: "before?" });
@@ -102,5 +117,49 @@ test(
       assert.equal(req.body.key, undefined);
       assert.equal(req.body.jpeg, op === "frame" ? jpeg : undefined);
     }
+  },
+);
+
+test(
+  "local key file fallback for loopback URLs",
+  { timeout: 10000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "webcam-key-"));
+    const file = join(dir, "key");
+    writeFileSync(file, "file-key\n", { mode: 0o600 });
+    t.after(() => rmSync(dir, { recursive: true }));
+    const mock = createServer(async (req, res) => {
+      let body = "";
+      for await (const part of req) body += part;
+      res.setHeader("content-type", "application/json");
+      if (req.headers.authorization !== "Bearer file-key") {
+        res.writeHead(401);
+        res.end("{}");
+        return;
+      }
+      res.end('{"data":[{"id":"demo"}]}');
+    });
+    mock.listen(0, "127.0.0.1");
+    await once(mock, "listening");
+    t.after(() => mock.close());
+    const api = "http://127.0.0.1:" + mock.address().port;
+    const server = spawn(process.execPath, ["backend/dist/web.js"], {
+      env: { ...process.env, NODE_ENV: "test", RADIANCE_API_KEY_FILE: file },
+    });
+    t.after(() => server.kill());
+    const [line] = await Promise.race([
+      once(server.stdout, "data"),
+      once(server, "exit").then(() => {
+        throw Error("Server did not start");
+      }),
+    ]);
+    const origin = new URL(line.toString().trim()).origin;
+    const res = await fetch(origin + "/api", {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ url: api, op: "models" }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).data[0].id, "demo");
   },
 );

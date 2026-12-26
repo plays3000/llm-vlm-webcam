@@ -55,6 +55,7 @@ class App:
         self.on_chunk = on_chunk
         self.on_notice = on_notice
         self.session_id = sessions.create()
+        self.reasoning_effort = "low"
         self.rule = ""
         self.watcher: LampWatcher | None = None
         self.state = "중지"
@@ -84,8 +85,13 @@ class App:
             self._notice("채팅 기록 초기화")
         elif watching and cmd in ("/connect", "/model", "/models", "/rule", "/watch"):
             self._notice("먼저 /stop 으로 감시를 중지하세요.")
+        elif cmd == "/thinking":
+            if arg in ("none", "minimal", "low", "medium", "high", "xhigh"):
+                self.reasoning_effort = arg
+            self._notice("생각 단계 ·", self.reasoning_effort)
         elif cmd in ("/connect", "/models"):
-            await self.provider.connect(arg if cmd == "/connect" else self.provider.url)
+            dest = "http://127.0.0.1:8000/v1" if arg in ("local", "localhost") else arg
+            await self.provider.connect(dest if cmd == "/connect" else self.provider.url)
             self._notice("서버 모델 ·", clean_text(", ".join(self.provider.ids)))
             self._notice("선택 ·", clean_text(self.provider.model) or "/model 명령으로 Muse ID를 선택하세요.")
         elif cmd == "/model":
@@ -125,7 +131,8 @@ class App:
     async def _stream(self, messages: list[dict]) -> str:
         parts: list[str] = []
         async for chunk in self.provider.stream_chat(ChatRequest(
-                model=self.provider.model, messages=messages, stream=True, max_tokens=4096)):
+                model=self.provider.model, messages=messages, stream=True, max_tokens=4096,
+                reasoning_effort=self.reasoning_effort)):
             parts.append(chunk)
             if self.on_chunk is not None:
                 self.on_chunk(clean_text(chunk))

@@ -2,6 +2,7 @@
 [server]
 url = "http://127.0.0.1:8000/v1"
 model = "muse-glimmer-1.5-30b-pi-agent"
+reasoning_effort = "low"  # none | minimal | low | medium | high | xhigh
 # camera = "rtsp://camera.example/live"
 
 [notify]
