@@ -68,10 +68,13 @@ class VlmAgentsApp(TextualApp):
         chat = self.query_one(ChatView)
         if not line.startswith("/"):
             chat.append_user(line)
+        self.agent.on_chunk = chat.append_assistant
         try:
             await self.agent.command(line)
         except Exception as exc:  # noqa: BLE001 - surface errors in UI, keep app alive
             chat.append_system("오류 · " + error_text(exc))
+        finally:
+            self.agent.on_chunk = None
         self._refresh()
 
     def action_palette(self) -> None:

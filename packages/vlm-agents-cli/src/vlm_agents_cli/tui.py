@@ -39,9 +39,10 @@ async def _legacy_main() -> None:
     print("vlm-agents CLI   /help 명령어   /quit 종료   |   세션·이벤트 SQLite 저장")
     with patch_stdout():
         try:
-            if os.getenv("RADIANCE_URL"):
+            cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
+            if cfg.url:
                 try:
-                    await app.command("/connect " + os.getenv("RADIANCE_URL"))
+                    await app.command("/connect " + cfg.url)
                 except Exception as exc:  # noqa: BLE001
                     print(error_text(exc))
             while True:
@@ -62,7 +63,30 @@ async def _legacy_main() -> None:
             await http.aclose()
 
 
+def _argv_action(argv: list[str]) -> str:
+    if len(argv) > 1 and argv[1] == "mcp":
+        return "mcp"
+    if len(argv) > 1 and argv[1] in ("-h", "--help", "help"):
+        return "help"
+    return "repl"
+
+
+def _run_mcp() -> None:
+    from vlm_agents_core.mcp import MCPServer, serve_stdio
+
+    cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
+    cfg.home.mkdir(parents=True, exist_ok=True)
+    aio.run(serve_stdio(MCPServer(EventLedger(cfg.home / "events.db"))))
+
+
 def run() -> None:
+    action = _argv_action(sys.argv)
+    if action == "help":
+        print(HELP)
+        return
+    if action == "mcp":
+        _run_mcp()
+        return
     if not sys.stdout.isatty():
         try:
             aio.run(_legacy_main())
@@ -76,9 +100,10 @@ def run() -> None:
     async def _launch() -> None:
         app, http = _build_app()
         try:
-            if os.getenv("RADIANCE_URL"):
+            cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
+            if cfg.url:
                 try:
-                    await app.command("/connect " + os.getenv("RADIANCE_URL"))
+                    await app.command("/connect " + cfg.url)
                 except Exception as exc:  # noqa: BLE001
                     print(error_text(exc))
             await VlmAgentsApp(app).run_async()

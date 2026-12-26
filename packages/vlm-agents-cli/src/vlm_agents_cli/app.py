@@ -44,12 +44,14 @@ def error_text(e: Exception) -> str:
 
 class App:
     def __init__(self, provider, sessions: SessionStore, ledger: EventLedger,
-                 out: Callable[..., None] = print, http: httpx.AsyncClient | None = None) -> None:
+                 out: Callable[..., None] = print, http: httpx.AsyncClient | None = None,
+                 on_chunk: Callable[[str], None] | None = None) -> None:
         self.provider = provider
         self.sessions = sessions
         self.ledger = ledger
         self.out = out
         self.http = http
+        self.on_chunk = on_chunk
         self.session_id = sessions.create()
         self.rule = ""
         self.watcher: LampWatcher | None = None
@@ -111,8 +113,12 @@ class App:
         async for chunk in self.provider.stream_chat(ChatRequest(
                 model=self.provider.model, messages=messages, stream=True, max_tokens=4096)):
             parts.append(chunk)
-            self.out(clean_text(chunk), end="", flush=True)
-        self.out()
+            if self.on_chunk is not None:
+                self.on_chunk(clean_text(chunk))
+            else:
+                self.out(clean_text(chunk), end="", flush=True)
+        if self.on_chunk is None:
+            self.out()
         return "".join(parts)
 
     async def start_watch(self) -> None:
