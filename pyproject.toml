@@ -1,0 +1,26 @@
+[project]
+name = "muse"
+version = "0.1.0"
+description = "Muse harness agent (Python mirror of OpenCode layout)"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1", "Pillow>=10", "prompt-toolkit>=3.0.43,<4"]
+
+[tool.uv.workspace]
+members = [
+    "packages/muse-schema",
+    "packages/muse-protocol",
+    "packages/muse-core",
+    "packages/muse-cli",
+    "packages/muse-server",
+    "packages/muse-sdk",
+    "packages/muse-plugin",
+]
+
+[tool.uv.sources]
+muse-schema = { workspace = true }
+muse-protocol = { workspace = true }
+muse-core = { workspace = true }
+muse-cli = { workspace = true }
+muse-server = { workspace = true }
+muse-sdk = { workspace = true }
+muse-plugin = { workspace = true }
