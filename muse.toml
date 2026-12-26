@@ -1,9 +1,0 @@
-# Muse harness configuration. Environment variables take precedence.
-[server]
-url = "http://127.0.0.1:8000/v1"
-model = "muse-glimmer-1.5-30b-pi-agent"
-# camera = "rtsp://camera.example/live"
-
-[notify]
-# ntfy_url = "https://ntfy.sh/muse-alerts"
-# ntfy_token = ""
