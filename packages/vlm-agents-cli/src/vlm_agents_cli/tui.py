@@ -97,7 +97,8 @@ def run() -> None:
     from .tui_app import VlmAgentsApp
 
     async def _launch() -> None:
-        app, http = _build_app()
+        app, http, cfg = _build_app()
+        startup_error = ""
         try:
             if cfg.url:
                 try:
