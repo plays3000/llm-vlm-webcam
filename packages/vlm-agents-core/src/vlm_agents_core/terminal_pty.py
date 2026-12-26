@@ -29,13 +29,16 @@ class TerminalPty:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         try:
             self._saved_attrs = termios.tcgetattr(sys.stdin.fileno())
-        except (OSError, AttributeError, ValueError):
+        except Exception:  # noqa: BLE001 - non-TTY stdin in tests
             self._saved_attrs = None
         self._proc = subprocess.Popen([shell], cwd=self.cwd, stdin=slave,
                                       stdout=slave, stderr=slave, close_fds=True)
         os.close(slave)
         self._master = master
-        tty.setraw(sys.stdin.fileno())
+        try:
+            tty.setraw(sys.stdin.fileno())
+        except Exception:  # noqa: BLE001
+            pass
         self._old_winch = signal.getsignal(signal.SIGWINCH)
         signal.signal(signal.SIGWINCH, self._on_winch)
 

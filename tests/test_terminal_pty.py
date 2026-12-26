@@ -10,7 +10,7 @@ class TestTerminalPty(unittest.IsolatedAsyncioTestCase):
         pty = TerminalPty()
         await pty.open(80, 24)
         try:
-            pty.write(b"echo pty-ok\n")
+            pty.write(b"echo pty-ok\nexit\n")
             code = await pty.wait()
             self.assertEqual(code, 0)
         finally:
