@@ -90,6 +90,12 @@ class App:
             if arg:
                 self.rule = arg
             self.out("조건 ·", self.rule or "미설정")
+        elif cmd == "/detect":
+            if arg:
+                self.rule = arg
+            if not self.rule:
+                raise ValueError("/detect <감지할 이벤트> 또는 /rule 조건을 먼저 설정하세요.")
+            await self.start_watch()
         elif not self.provider.model:
             self.out("먼저 /connect 주소 및 /model ID를 설정하세요.")
         elif cmd == "/watch":

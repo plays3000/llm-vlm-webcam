@@ -30,8 +30,9 @@ class VlmAgentsApp(TextualApp):
     BINDINGS = [
         Binding("ctrl+o", "palette", "명령 팔레트"),
         Binding("ctrl+b", "toggle_sidebar", "사이드바 토글"),
-        Binding("ctrl+q", "quit", "종료"),
         Binding("f1", "help", "도움말"),
+        Binding("f2", "detect", "감지 조건 입력"),
+        Binding("ctrl+q", "quit", "종료"),
     ]
 
     def __init__(self, app: App) -> None:
@@ -57,11 +58,16 @@ class VlmAgentsApp(TextualApp):
         yield StatusBar()
 
     async def on_mount(self) -> None:
+        # Sidebar tables must never steal keyboard focus from the composer.
+        self.query_one(EventPanel).can_focus = False
+        self.query_one(SessionPanel).can_focus = False
         self._apply_sidebar()
         self._welcome()
         self._refresh()
         self.set_interval(0.5, self._refresh)
         self.set_interval(0.1, self._tick_status)
+        # DataTables are focusable by default; keep keyboard focus on the composer.
+        self.query_one("#input").focus()
 
     def _welcome(self) -> None:
         chat = self.query_one(ChatView)
@@ -151,8 +157,8 @@ class VlmAgentsApp(TextualApp):
             if command.startswith("/model"):
                 self.push_screen(ModelDialog(self.agent.provider.ids, self.agent.provider.model),
                                  lambda model: self._apply_model(model))
-            elif command.startswith("/rule"):
-                self.push_screen(WatchDialog(), self._apply_rule)
+            elif command.startswith("/rule") or command.startswith("/detect"):
+                self.push_screen(WatchDialog(), self._apply_detect if command.startswith("/detect") else self._apply_rule)
             elif command.startswith("/sessions"):
                 self.push_screen(SessionDialog(self.agent.sessions.list(), self.agent.session_id),
                                  self._apply_session)
@@ -176,9 +182,23 @@ class VlmAgentsApp(TextualApp):
         if model:
             self.run_worker(self.agent.command("/model " + model), exclusive=False)
 
-    def _apply_rule(self, rule: str | None) -> None:
+    def _apply_rule(self, rule) -> None:
+        if isinstance(rule, dict):
+            rule = rule.get("prompt", "")
         if rule:
             self.run_worker(self.agent.command("/rule " + rule), exclusive=False)
+
+    def _apply_detect(self, spec) -> None:
+        if isinstance(spec, dict) and spec.get("prompt"):
+            self.agent.rule = spec["prompt"]
+            self.agent.watch_confirm = spec.get("confirm", 2)
+            self.agent.watch_cooldown = spec.get("cooldown_sec", 60)
+            self.run_worker(self.agent.start_watch(), exclusive=False)
+        elif isinstance(spec, str) and spec:
+            self.run_worker(self.agent.command("/detect " + spec), exclusive=False)
+
+    def action_detect(self) -> None:
+        self.push_screen(WatchDialog(), self._apply_detect)
 
     def _apply_session(self, session_id: str | None) -> None:
         if session_id and session_id != self.agent.session_id:
