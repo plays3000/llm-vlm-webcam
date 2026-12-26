@@ -21,25 +21,24 @@ from .app import App, error_text
 from .commands import HELP
 
 
-def _build_app() -> tuple[App, httpx.AsyncClient]:
-    cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
+def _build_app() -> tuple[App, httpx.AsyncClient, object]:
+    cfg = load_config(None)
     home = cfg.home
     home.mkdir(parents=True, exist_ok=True)
     http = httpx.AsyncClient(timeout=120, trust_env=False)
     provider = RadianceProvider(http, api_key=cfg.api_key)
     return App(provider, SessionStore(home / "sessions.db"),
-               EventLedger(home / "events.db"), http=http), http
+               EventLedger(home / "events.db"), http=http), http, cfg
 
 
 async def _legacy_main() -> None:
-    app, http = _build_app()
+    app, http, cfg = _build_app()
     session = PromptSession(
         completer=WordCompleter(re.findall(r"/[a-z]+", HELP.split("환경 변수")[0]), WORD=True),
         complete_while_typing=False)
     print("vlm-agents CLI   /help 명령어   /quit 종료   |   세션·이벤트 SQLite 저장")
     with patch_stdout():
         try:
-            cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
             if cfg.url:
                 try:
                     await app.command("/connect " + cfg.url)
@@ -100,13 +99,14 @@ def run() -> None:
     async def _launch() -> None:
         app, http = _build_app()
         try:
-            cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
             if cfg.url:
                 try:
                     await app.command("/connect " + cfg.url)
                 except Exception as exc:  # noqa: BLE001
-                    print(error_text(exc))
-            await VlmAgentsApp(app).run_async()
+                    startup_error = error_text(exc)
+            ui = VlmAgentsApp(app)
+            ui.startup_error = startup_error
+            await ui.run_async()
         finally:
             await app.stop()
             await http.aclose()

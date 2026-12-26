@@ -38,6 +38,7 @@ class VlmAgentsApp(TextualApp):
     def __init__(self, app: App) -> None:
         super().__init__()
         self.agent = app
+        self.startup_error = ""
         self._sidebar_explicit: bool | None = None
         self._collapsed: set[str] = set()
         self._busy = False
@@ -73,6 +74,8 @@ class VlmAgentsApp(TextualApp):
         chat = self.query_one(ChatView)
         chat.append_system("vlm-agents — Muse Glimmer 1.5 + Radiance LAMP")
         chat.append_system("질문을 입력하거나 Ctrl+O로 명령 팔레트를 여세요. /help 도움말")
+        if self.startup_error:
+            chat.append_system("자동 연결 실패 · " + self.startup_error)
 
     def on_resize(self, event) -> None:
         self._apply_sidebar()
@@ -137,12 +140,14 @@ class VlmAgentsApp(TextualApp):
         self._busy = True
         self.query_one(StatusBar).set_busy(True)
         self.agent.on_chunk = chat.stream_chunk
+        self.agent.on_notice = chat.append_system
         try:
             await self.agent.command(line)
         except Exception as exc:  # noqa: BLE001 - surface errors in UI, keep app alive
             chat.append_system("오류 · " + error_text(exc))
         finally:
             self.agent.on_chunk = None
+            self.agent.on_notice = None
             chat.flush()
             self._busy = False
             self.query_one(StatusBar).set_busy(False)

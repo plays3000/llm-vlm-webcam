@@ -45,51 +45,59 @@ def error_text(e: Exception) -> str:
 class App:
     def __init__(self, provider, sessions: SessionStore, ledger: EventLedger,
                  out: Callable[..., None] = print, http: httpx.AsyncClient | None = None,
-                 on_chunk: Callable[[str], None] | None = None) -> None:
+                 on_chunk: Callable[[str], None] | None = None,
+                 on_notice: Callable[[str], None] | None = None) -> None:
         self.provider = provider
         self.sessions = sessions
         self.ledger = ledger
         self.out = out
         self.http = http
         self.on_chunk = on_chunk
+        self.on_notice = on_notice
         self.session_id = sessions.create()
         self.rule = ""
         self.watcher: LampWatcher | None = None
         self.state = "중지"
+
+    def _notice(self, *args) -> None:
+        if self.on_notice is not None:
+            self.on_notice(" ".join(str(a) for a in args))
+        else:
+            self.out(*args)
 
     async def command(self, line: str) -> None:
         cmd, _, arg = line.partition(" ")
         arg = arg.strip()
         watching = self.watcher is not None
         if cmd == "/help":
-            self.out(HELP)
+            self._notice(HELP)
         elif cmd == "/status":
-            self.out(clean_text(f"{self.provider.url}  {self.provider.model} | 감시 {self.state} | 조건 {self.rule or '없음'}"))
+            self._notice(clean_text(f"{self.provider.url}  {self.provider.model} | 감시 {self.state} | 조건 {self.rule or '없음'}"))
         elif cmd == "/events":
             rows = self.ledger.query()
-            self.out("\n".join(f"[{r.detected_at}] {r.label} · {r.reason}" for r in rows[-10:]) or "최근 알림 없음")
+            self._notice("\n".join(f"[{r.detected_at}] {r.label} · {r.reason}" for r in rows[-10:]) or "최근 알림 없음")
         elif cmd == "/stop":
             await self.stop()
-            self.out("감시 중지")
+            self._notice("감시 중지")
         elif cmd == "/clear":
             self.sessions.clear(self.session_id)
-            self.out("채팅 기록 초기화")
+            self._notice("채팅 기록 초기화")
         elif watching and cmd in ("/connect", "/model", "/models", "/rule", "/watch"):
-            self.out("먼저 /stop 으로 감시를 중지하세요.")
+            self._notice("먼저 /stop 으로 감시를 중지하세요.")
         elif cmd in ("/connect", "/models"):
             await self.provider.connect(arg if cmd == "/connect" else self.provider.url)
-            self.out("서버 모델 ·", clean_text(", ".join(self.provider.ids)))
-            self.out("선택 ·", clean_text(self.provider.model) or "/model 명령으로 Muse ID를 선택하세요.")
+            self._notice("서버 모델 ·", clean_text(", ".join(self.provider.ids)))
+            self._notice("선택 ·", clean_text(self.provider.model) or "/model 명령으로 Muse ID를 선택하세요.")
         elif cmd == "/model":
             if arg not in self.provider.ids:
                 raise ValueError("/models 목록에서 Muse 모델 ID를 입력하세요.")
             self.provider.model = arg
             self.sessions.clear(self.session_id)
-            self.out("선택 ·", clean_text(arg))
+            self._notice("선택 ·", clean_text(arg))
         elif cmd == "/rule":
             if arg:
                 self.rule = arg
-            self.out("조건 ·", self.rule or "미설정")
+            self._notice("조건 ·", self.rule or "미설정")
         elif cmd == "/detect":
             if arg:
                 self.rule = arg
@@ -97,7 +105,7 @@ class App:
                 raise ValueError("/detect <감지할 이벤트> 또는 /rule 조건을 먼저 설정하세요.")
             await self.start_watch()
         elif not self.provider.model:
-            self.out("먼저 /connect 주소 및 /model ID를 설정하세요.")
+            self._notice("먼저 /connect 주소 및 /model ID를 설정하세요.")
         elif cmd == "/watch":
             await self.start_watch()
         elif cmd == "/image":
@@ -106,7 +114,7 @@ class App:
                 content = [{"type": "text", "text": self.rule or "사진을 한국어로 설명하세요."}, picture(im)]
             await self._stream([{"role": "user", "content": content}])
         elif cmd.startswith("/"):
-            self.out("/help 를 확인하세요.")
+            self._notice("/help 를 확인하세요.")
         else:
             history = self.sessions.load(self.session_id)["messages"]
             messages = history + [{"role": "user", "content": line}]
