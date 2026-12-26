@@ -8,6 +8,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .handlers import ApiHandlers
 
 
+# Includes a 500,000-char base64 JPEG plus envelope; larger bodies are rejected.
+MAX_BODY = 600_000
+
+
 def make_handler(handlers: ApiHandlers):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args) -> None:  # keep test output clean
@@ -31,11 +35,22 @@ def make_handler(handlers: ApiHandlers):
             if self.path != "/api":
                 self._send(404, {"error": "not found"})
                 return
+            raw_length = self.headers.get("Content-Length")
             try:
-                length = int(self.headers.get("Content-Length", "0"))
+                length = int(raw_length) if raw_length is not None else 0
+            except ValueError:
+                self._send(400, {"error": "invalid Content-Length"})
+                return
+            if length < 0 or length > MAX_BODY:
+                self._send(413, {"error": "body too large"})
+                return
+            try:
                 body = json.loads(self.rfile.read(length) or b"{}")
             except (ValueError, json.JSONDecodeError):
                 self._send(400, {"error": "invalid JSON"})
+                return
+            if not isinstance(body, dict):
+                self._send(400, {"error": "JSON object expected"})
                 return
             op = body.get("op")
             if op == "watch":

@@ -31,12 +31,24 @@ class CommandPalette(ModalScreen):
         yield ListView(*[ListItem(Static(f"{cmd}  ·  {desc}"), id=f"cmd-{i}")
                          for i, (cmd, desc) in enumerate(COMMANDS)], id="palette-list")
 
+    def on_input_changed(self, event: Input.Changed) -> None:
+        query = event.value.strip().lower()
+        view = self.query_one("#palette-list", ListView)
+        view.clear()
+        for i, (cmd, desc) in enumerate(COMMANDS):
+            if not query or query in cmd.lower() or query in desc.lower():
+                view.append(ListItem(Static(f"{cmd}  ·  {desc}"), id=f"cmd-{i}"))
+
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value.strip() or None)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         index = self.query_one("#palette-list", ListView).index
-        self.dismiss(COMMANDS[index][0] if index is not None else None)
+        visible = [c for c in COMMANDS
+                   if not self.query_one("#palette-input", Input).value.strip()
+                   or self.query_one("#palette-input", Input).value.strip().lower() in c[0].lower()
+                   or self.query_one("#palette-input", Input).value.strip().lower() in c[1].lower()]
+        self.dismiss(visible[index][0] if index is not None and index < len(visible) else None)
 
     def action_dismiss(self) -> None:
         self.dismiss(None)

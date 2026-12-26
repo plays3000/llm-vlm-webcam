@@ -160,12 +160,15 @@ class VlmAgentsApp(TextualApp):
         async def on_pick(command: str | None) -> None:
             if not command:
                 return
-            if command.startswith("/model"):
+            first = command.split()[0] if command.split() else ""
+            if first == "/model":
                 self.push_screen(ModelDialog(self.agent.provider.ids, self.agent.provider.model),
                                  lambda model: self._apply_model(model))
-            elif command.startswith("/rule") or command.startswith("/detect"):
-                self.push_screen(WatchDialog(), self._apply_detect if command.startswith("/detect") else self._apply_rule)
-            elif command.startswith("/sessions"):
+            elif first == "/rule":
+                self.push_screen(WatchDialog(), self._apply_rule)
+            elif first == "/detect":
+                self.push_screen(WatchDialog(), self._apply_detect)
+            elif first == "/sessions":
                 self.push_screen(SessionDialog(self.agent.sessions.list(), self.agent.session_id),
                                  self._apply_session)
             elif command == "/mcp":

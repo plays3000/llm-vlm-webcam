@@ -17,7 +17,11 @@ type Reply = {
   error?: string;
   stats?: Stats;
   answer?: string;
+  verdict?: { state: string; summary: string };
+  invalid?: boolean;
 };
+import { makeEvent, parseVerdict, WatchMachine, type WebEvent, type WatchRule, type WatchState } from "./watch";
+
 export async function api(
   auth: Pick<Connection, "key" | "url">,
   op: string,
@@ -66,6 +70,12 @@ export class Camera {
   private pending = "";
   private bilingual = false;
   private stream?: MediaStream;
+  private watchRule: WatchRule | null = null;
+  private watchMachine: WatchMachine | null = null;
+  private nextCheckAt = 0;
+  private lastFrameOk = false;
+  private generation = 0;
+  private onWatchEvent?: (event: WebEvent) => void;
   constructor(
     private video: HTMLVideoElement,
     private connection: Connection,
@@ -73,6 +83,14 @@ export class Camera {
     private onAnswer: (text: string, elapsed: number) => void,
     private onError: (e: Error) => void,
   ) {}
+
+  setWatch(rule: WatchRule | null, onEvent: (event: WebEvent) => void) {
+    this.generation++;
+    this.watchRule = rule;
+    this.watchMachine = rule ? new WatchMachine(rule) : null;
+    this.nextCheckAt = performance.now() + (rule?.intervalSec ?? 5) * 1000;
+    this.onWatchEvent = onEvent;
+  }
   async start() {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: this.connection.deviceId
@@ -181,12 +199,42 @@ export class Camera {
         session,
         jpeg: snapshot(this.video),
       });
+      this.lastFrameOk = true;
       if (!this.stopped) this.onFrame(result.stats);
+      if (this.watchRule && this.watchMachine && performance.now() >= this.nextCheckAt) {
+        await this.checkWatch();
+      }
+    }
+  }
+
+  private async checkWatch() {
+    const rule = this.watchRule;
+    const machine = this.watchMachine;
+    if (!rule || !machine || this.stopped || !this.lastFrameOk) return;
+    const generation = this.generation;
+    this.nextCheckAt = performance.now() + rule.intervalSec * 1000;
+    try {
+      const result = await api(this.connection, "check", {
+        session: this.session,
+        prompt: rule.prompt,
+      });
+      if (this.stopped || generation !== this.generation) return; // stale: discard
+      const verdict = result.verdict
+        ? { state: result.verdict.state as WatchState, summary: result.verdict.summary }
+        : parseVerdict(result.answer ?? "");
+      if (!verdict) return;
+      if (machine.observe(verdict.state, performance.now())) {
+        this.onWatchEvent?.(makeEvent(rule, verdict.summary,
+          new Date().toISOString(), Date.now()));
+      }
+    } catch {
+      /* transport errors are not "no": keep the machine state unchanged */
     }
   }
   async stop() {
     if (this.stopped) return;
     this.stopped = true;
+    this.generation++;
     this.controller.abort();
     clearTimeout(this.timer);
     this.stream?.getTracks().forEach((t) => t.stop());

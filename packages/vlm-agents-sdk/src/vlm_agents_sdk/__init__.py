@@ -10,12 +10,16 @@ class MuseClient:
         self.http = httpx.AsyncClient(transport=transport)
 
     async def events(self, session: str, **filters) -> list[dict]:
-        r = await self.http.post(self.base_url + "/api", json={"op": "events", "session": session, **filters})
+        allowed = {k: v for k, v in filters.items() if k in ("from", "to")}
+        r = await self.http.post(self.base_url + "/api",
+                                 json={"op": "events", "session": session, **allowed})
         r.raise_for_status()
         return r.json().get("events", [])
 
     async def watch(self, session: str, prompt: str, **kwargs) -> dict:
+        allowed = {k: v for k, v in kwargs.items()
+                   if k in ("interval_sec", "confirm", "cooldown_sec", "severity", "enabled", "webhook_url")}
         r = await self.http.post(self.base_url + "/api",
-                                 json={"op": "watch", "session": session, "prompt": prompt, **kwargs})
+                                 json={"op": "watch", "session": session, "prompt": prompt, **allowed})
         r.raise_for_status()
         return r.json()

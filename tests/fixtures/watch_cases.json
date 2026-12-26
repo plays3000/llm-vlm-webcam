@@ -1,0 +1,16 @@
+[
+  {"name": "sustained_no_refire", "confirm": 2, "cooldown_sec": 60,
+   "samples": [[0, "yes"], [5, "yes"], [10, "yes"], [70, "yes"]], "expected_fired_at": [5]},
+  {"name": "unknown_breaks_pending", "confirm": 2, "cooldown_sec": 0,
+   "samples": [[0, "yes"], [5, "unknown"], [10, "yes"], [15, "yes"]], "expected_fired_at": [15]},
+  {"name": "bad_json_no_fire", "confirm": 2, "cooldown_sec": 0,
+   "samples": [[0, "yes"], [5, "bad"], [10, "yes"], [15, "no"]], "expected_fired_at": []},
+  {"name": "unknown_no_rearm", "confirm": 1, "cooldown_sec": 0,
+   "samples": [[0, "yes"], [5, "unknown"], [10, "yes"], [15, "no"], [20, "yes"]], "expected_fired_at": [0, 20]},
+  {"name": "cooldown_boundary", "confirm": 2, "cooldown_sec": 30,
+   "samples": [[0, "yes"], [5, "yes"], [10, "no"], [15, "yes"], [20, "yes"], [34, "yes"], [35, "yes"]],
+   "expected_fired_at": [5, 35]},
+  {"name": "mid_no_resets", "confirm": 3, "cooldown_sec": 30,
+   "samples": [[0, "yes"], [5, "yes"], [10, "no"], [15, "yes"], [20, "yes"], [25, "yes"]],
+   "expected_fired_at": [25]}
+]

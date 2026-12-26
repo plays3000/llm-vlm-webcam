@@ -67,14 +67,16 @@ def load_config(path: Path | None, env: dict[str, str] | None = None) -> Config:
         data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
         server = data.get("server", {})
         notify = data.get("notify", {})
+        # Field-by-field: environment beats file beats built-in defaults.
         cfg = Config(
-            url=env.get("RADIANCE_URL") or server.get("url", ""),
-            model=env.get("VLM_AGENTS_MODEL") or server.get("model", ""),
+            url=env.get("RADIANCE_URL") or server.get("url", "") or cfg.url,
+            model=env.get("VLM_AGENTS_MODEL") or server.get("model", "") or cfg.model,
             api_key=_api_key(env),
-            camera=env.get("VLM_AGENTS_CAMERA") or server.get("camera", ""),
-            ntfy_url=env.get("NTFY_URL") or notify.get("ntfy_url", ""),
-            ntfy_token=env.get("NTFY_TOKEN") or notify.get("ntfy_token", ""),
-            reasoning_effort=env.get("VLM_AGENTS_REASONING_EFFORT") or server.get("reasoning_effort", "low"),
-            home=Path(env.get("VLM_AGENTS_HOME", str(Path.home() / ".local" / "share" / "vlm-agents"))),
+            camera=env.get("VLM_AGENTS_CAMERA") or server.get("camera", "") or cfg.camera,
+            ntfy_url=env.get("NTFY_URL") or notify.get("ntfy_url", "") or cfg.ntfy_url,
+            ntfy_token=env.get("NTFY_TOKEN") or notify.get("ntfy_token", "") or cfg.ntfy_token,
+            reasoning_effort=env.get("VLM_AGENTS_REASONING_EFFORT")
+            or server.get("reasoning_effort", "") or cfg.reasoning_effort,
+            home=Path(env.get("VLM_AGENTS_HOME", str(cfg.home))),
         )
     return cfg

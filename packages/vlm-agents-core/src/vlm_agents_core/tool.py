@@ -22,7 +22,8 @@ class ToolRegistry:
     def definitions(self) -> list[dict[str, Any]]:
         return [
             {"type": "function", "function": {"name": name, "description": desc,
-                                              "parameters": {"type": "object", "properties": {}}}}
+                                              "parameters": {"type": "object", "properties": {},
+                                                             "required": []}}}
             for name, (_, desc, _) in self._tools.items()
         ]
 
@@ -36,8 +37,12 @@ class ToolRegistry:
 
 
 async def run_tool_loop(model_fn, registry: ToolRegistry, messages: list[dict[str, Any]],
-                        max_steps: int = 8) -> str:
-    """model_fn(messages, tools) -> assistant message dict with optional tool_calls."""
+                        max_steps: int = 8, gate=None) -> str:
+    """model_fn(messages, tools) -> assistant message dict with optional tool_calls.
+
+    When a PermissionGate is supplied, every handler call is checked first;
+    denied calls never reach the handler.
+    """
     history = list(messages)
     for _ in range(max_steps):
         reply = await model_fn(history, registry.definitions())
@@ -47,8 +52,19 @@ async def run_tool_loop(model_fn, registry: ToolRegistry, messages: list[dict[st
             return reply.get("content") or ""
         for call in calls:
             fn = call.get("function", {})
-            args = json.loads(fn.get("arguments") or "{}")
-            result = await registry.call(fn["name"], args)
+            name = fn.get("name", "")
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            if gate is not None and name in registry._tools and not gate.check(name, write=registry.is_write(name)):
+                history.append({"role": "tool", "tool_call_id": call.get("id", ""),
+                                "content": "거부됨: 권한이 없습니다."})
+                continue
+            try:
+                result = await registry.call(name, args)
+            except Exception as exc:  # noqa: BLE001 - surface tool errors to the model
+                result = f"오류: {exc}"
             history.append({"role": "tool", "tool_call_id": call.get("id", ""),
                             "content": result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)})
-    return ""
+    return "중단됨: 도구 호출 한도 초과"

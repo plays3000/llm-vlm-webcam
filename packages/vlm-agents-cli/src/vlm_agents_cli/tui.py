@@ -12,10 +12,13 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.patch_stdout import patch_stdout
 
+from datetime import datetime, timezone
+
 from vlm_agents_core.config import load_config
 from vlm_agents_core.memory import EventLedger
 from vlm_agents_core.provider import RadianceProvider
 from vlm_agents_core.session import SessionStore
+from vlm_agents_schema import WatchRule
 
 from .app import App, error_text
 from .commands import HELP
@@ -30,6 +33,8 @@ def _build_app() -> tuple[App, httpx.AsyncClient, object]:
     app = App(provider, SessionStore(home / "sessions.db"),
               EventLedger(home / "events.db"), http=http)
     app.reasoning_effort = cfg.reasoning_effort
+    app.config = cfg
+    app.camera = cfg.camera
     return app, http, cfg
 
 
@@ -69,15 +74,99 @@ def _argv_action(argv: list[str]) -> str:
         return "mcp"
     if len(argv) > 1 and argv[1] in ("-h", "--help", "help"):
         return "help"
+    if len(argv) > 1 and argv[1] in ("doctor", "watch"):
+        return argv[1]
     return "repl"
 
 
-def _run_mcp() -> None:
+async def _run_doctor_cli() -> int:
+    app, http, cfg = _build_app()
+    try:
+        if cfg.url:
+            try:
+                await app.command("/connect " + cfg.url)
+            except Exception:  # noqa: BLE001 - doctor reports, never crashes
+                pass
+        for line in await app.doctor():
+            print(line)
+        return 0
+    finally:
+        await app.stop()
+        await http.aclose()
+
+
+async def _run_watch_cli(argv: list[str]) -> int:
+    """Non-interactive watch: `vlm-agents watch --prompt ... [--json]`. Exit codes: 0 ok, 1 op, 2 usage."""
+    import argparse
+    import json
+    import secrets
+
+    parser = argparse.ArgumentParser(prog="vlm-agents watch")
+    parser.add_argument("--prompt", required=True)
+    parser.add_argument("--interval", type=int, default=5)
+    parser.add_argument("--confirm", type=int, default=2)
+    parser.add_argument("--cooldown", type=int, default=60)
+    parser.add_argument("--severity", default="info")
+    parser.add_argument("--json", action="store_true")
+    try:
+        args = parser.parse_args(argv[2:])
+    except SystemExit:
+        return 2
+    try:
+        rule = WatchRule(prompt=args.prompt, interval_sec=args.interval,
+                         confirm=args.confirm, cooldown_sec=args.cooldown,
+                         severity=args.severity)  # type: ignore[arg-type]
+    except ValueError as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 2
+    cfg = load_config(None)
+    home = cfg.home
+    home.mkdir(parents=True, exist_ok=True)
+    run_id = secrets.token_hex(8)
+    session_id = secrets.token_hex(16)
+
+    def emit(obj: dict) -> None:
+        if args.json:
+            print(json.dumps(obj, ensure_ascii=False), flush=True)
+
+    async with httpx.AsyncClient(timeout=240, trust_env=False) as http:
+        provider = RadianceProvider(http, api_key=cfg.api_key)
+        app = App(provider, SessionStore(home / "sessions.db"),
+                  EventLedger(home / "events.db"), http=http)
+        app.reasoning_effort = cfg.reasoning_effort
+        app.config = cfg
+        app.camera = cfg.camera
+        try:
+            await provider.connect(cfg.url, model=cfg.model)
+            app.rule = rule.prompt
+            app.watch_rule = rule
+            emit({"v": 1, "type": "watch.started", "at": datetime.now(timezone.utc).isoformat(),
+                  "run_id": run_id, "session_id": session_id})
+            await app._watch_ffmpeg(app.camera or os.getenv("VLM_AGENTS_CAMERA", ""))
+        except KeyboardInterrupt:
+            return 130
+        except Exception as exc:  # noqa: BLE001 - operational error
+            print(f"오류: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            await app.stop()
+        emit({"v": 1, "type": "watch.stopped", "at": datetime.now(timezone.utc).isoformat(),
+              "run_id": run_id, "session_id": session_id})
+        return 0
+
+
+def _run_mcp(argv: list[str] | None = None) -> None:
     from vlm_agents_core.mcp import MCPServer, serve_stdio
 
-    cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
+    cfg = load_config(None)
     cfg.home.mkdir(parents=True, exist_ok=True)
-    aio.run(serve_stdio(MCPServer(EventLedger(cfg.home / "events.db"))))
+    session_id = None
+    args = list(argv or sys.argv[1:])
+    if "--session" in args:
+        idx = args.index("--session")
+        if idx + 1 < len(args):
+            session_id = args[idx + 1]
+    aio.run(serve_stdio(MCPServer(EventLedger(cfg.home / "events.db"), session_id=session_id)))
 
 
 def run() -> None:
@@ -86,8 +175,12 @@ def run() -> None:
         print(HELP)
         return
     if action == "mcp":
-        _run_mcp()
+        _run_mcp(sys.argv[1:])
         return
+    if action == "doctor":
+        raise SystemExit(aio.run(_run_doctor_cli()))
+    if action == "watch":
+        raise SystemExit(aio.run(_run_watch_cli(sys.argv)))
     if not sys.stdout.isatty():
         try:
             aio.run(_legacy_main())

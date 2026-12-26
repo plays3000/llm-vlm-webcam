@@ -47,25 +47,63 @@ class RadianceProvider:
         dest = normalize_endpoint(url)
         if self.api_key and self._bound and dest != self._bound:
             raise ValueError("키는 첫 서버에만 사용합니다. 다른 서버는 환경 변수를 변경하고 다시 실행하세요.")
-        if self.api_key:
-            self._bound = dest
+        if self.api_key and not self._bound:
+            trusted = os.environ.get("RADIANCE_URL", "")
+            loopback = dest.startswith(("http://127.", "http://localhost", "http://[::1]"))
+            if not loopback and not (trusted and normalize_endpoint(trusted) == dest):
+                raise ValueError(
+                    f"신뢰되지 않은 목적지입니다: {dest}. 키를 보내려면 RADIANCE_URL로 "
+                    "명시적으로 지정하거나 루프백 주소로 연결하세요.")
         r = await self.http.get(dest + "/models", headers=self.header, timeout=10)
         payload = r.raise_for_status().json()
         ids = [x["id"] for x in payload.get("data", []) if x.get("id")]
         if not ids:
             raise ValueError("서버에 등록된 모델이 없습니다.")
+        previous = self.model if dest == self.url else ""
+        if self.api_key:
+            self._bound = dest
         self.url, self.ids = dest, ids
         self.lamp = bool(payload.get("lamp"))
         self.chat = bool(payload.get("chat"))
         self.fps = int(payload.get("fps") or 2)
-        target = model if dest == self.url else os.getenv("VLM_AGENTS_MODEL", "")
-        matches = [x for x in ids if "vlm-agents" in x.lower() or "glimmer" in x.lower()]
-        self.model = target if target in ids else (matches[0] if len(matches) == 1 and not target else "")
+        if model and model not in ids:
+            raise ValueError(f"모델 {model}이(가) 서버 목록에 없습니다: {', '.join(ids)}")
+        target = model or (previous if previous in ids else "")
+        if target:
+            self.model = target
+        else:
+            matches = [x for x in ids if "muse" in x.lower() or "glimmer" in x.lower()]
+            self.model = matches[0] if len(matches) == 1 else ""
         return [ModelInfo(id=i, lamp=self.lamp, chat=self.chat, fps=self.fps) for i in ids]
 
     async def chat(self, req: ChatRequest) -> str:
         async with self._lock:
             return await self._chat_locked(req)
+
+    async def chat_message(self, req: ChatRequest) -> dict:
+        """Non-streaming request preserving content and tool_calls (for /agent)."""
+        payload: dict = {
+            "model": req.model or self.model,
+            "messages": req.messages,
+            "stream": False,
+            "max_tokens": req.max_tokens,
+        }
+        if req.reasoning_effort:
+            payload["reasoning_effort"] = req.reasoning_effort
+        if req.tools is not None:
+            payload["tools"] = req.tools
+            payload["parallel_tool_calls"] = False
+        if req.tool_choice is not None:
+            payload["tool_choice"] = req.tool_choice
+        async with self._lock:
+            async with self.http.stream("POST", self.url + "/chat/completions",
+                                        headers=self.header, json=payload) as r:
+                r.raise_for_status()
+                data = json.loads(await r.aread())
+            message = data["choices"][0]["message"]
+            return {"role": message.get("role", "assistant"),
+                    "content": message.get("content") or "",
+                    "tool_calls": message.get("tool_calls") or []}
 
     async def _chat_locked(self, req: ChatRequest) -> str:
         payload: dict = {

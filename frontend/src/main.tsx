@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Camera, api, type Stats } from "./camera";
+import type { WebEvent, WatchRule } from "./watch";
 import "./style.css";
 
 const ticket =
@@ -32,6 +33,11 @@ function App() {
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState(false);
   const [chat, setChat] = useState<{ text: string; mine: boolean }[]>([]);
+  const [watchRule, setWatchRule] = useState<WatchRule>({
+    prompt: "", intervalSec: 5, confirm: 2, cooldownSec: 60, severity: "warning",
+  });
+  const [watching, setWatching] = useState(false);
+  const [events, setEvents] = useState<WebEvent[]>([]);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [deviceId, setDeviceId] = useState("");
   const [thinking, setThinking] = useState(
@@ -71,6 +77,8 @@ function App() {
       setModel("");
       setKey(ticket ?? "");
       setChat([]);
+      setEvents([]);
+      setWatching(false);
       setQuestion("");
       setStats(undefined);
       setStatus("연결을 해제했습니다.");
@@ -169,6 +177,24 @@ function App() {
       setCameraInfo(
         `${devices.find((d) => d.deviceId === deviceId)?.label || "기본 카메라"} · ${settings.width}×${settings.height}`,
       );
+  }
+  function toggleWatch() {
+    if (!camera.current || !lamp) return;
+    if (watching) {
+      camera.current.setWatch(null, () => {});
+      setWatching(false);
+      setStatus("감시를 중지했습니다. 미리보기와 질문은 유지됩니다.");
+      return;
+    }
+    if (!watchRule.prompt.trim()) {
+      setError("감지할 이벤트를 입력하세요.");
+      return;
+    }
+    camera.current.setWatch(watchRule, (event) => {
+      setEvents((old) => [...old.slice(-99), event]);
+    });
+    setWatching(true);
+    setStatus("자동 감시 중 · LAMP 검사로 이벤트를 기록합니다.");
   }
   function ask(e: FormEvent) {
     e.preventDefault();
@@ -372,6 +398,50 @@ function App() {
                 stats.ms +
                 " ms"
               : "영상과 API 키는 파일로 저장하지 않습니다."}
+          </div>
+        </section>
+        <section className="watch">
+          <h2>자동 감시</h2>
+          {!lamp && <p className="err">일반 API 모드에서는 자동 감지를 사용할 수 없습니다. LAMP 모드를 선택하세요.</p>}
+          <form className="row" onSubmit={(e) => { e.preventDefault(); toggleWatch(); }}>
+            <input
+              id="watch-prompt"
+              aria-label="감지할 이벤트"
+              placeholder="예: 현관 안쪽에 사람이 보인다"
+              value={watchRule.prompt}
+              disabled={!lamp || phase !== "ready" || watching}
+              onChange={(e) => setWatchRule({ ...watchRule, prompt: e.target.value })}
+            />
+            <select aria-label="검사 간격" value={watchRule.intervalSec}
+              disabled={watching}
+              onChange={(e) => setWatchRule({ ...watchRule, intervalSec: Number(e.target.value) })}>
+              {[3, 5, 10, 30].map((s) => <option key={s} value={s}>{s}초마다</option>)}
+            </select>
+            <select aria-label="확인 횟수" value={watchRule.confirm}
+              disabled={watching}
+              onChange={(e) => setWatchRule({ ...watchRule, confirm: Number(e.target.value) })}>
+              {[1, 2, 3].map((n) => <option key={n} value={n}>{n}회 확인</option>)}
+            </select>
+            <select aria-label="심각도" value={watchRule.severity}
+              disabled={watching}
+              onChange={(e) => setWatchRule({ ...watchRule, severity: e.target.value as WatchRule["severity"] })}>
+              <option value="info">info</option>
+              <option value="warning">warning</option>
+              <option value="critical">critical</option>
+            </select>
+            <button className="primary" disabled={!lamp || phase !== "ready"}>
+              {watching ? "감시 중지" : "감시 시작"}
+            </button>
+          </form>
+          <div className="row">
+            <h3>이벤트</h3>
+            <button id="clear-events" onClick={() => setEvents([])}>이벤트 지우기</button>
+          </div>
+          <div id="events" role="log" aria-live="polite">
+            {events.length === 0 && <p>아직 감지된 이벤트가 없습니다.</p>}
+            {events.map((e) => (
+              <p key={e.id}><b>{e.severity}</b> {new Date(e.detectedAt).toLocaleTimeString()} · {e.label} — {e.reason}</p>
+            ))}
           </div>
         </section>
         <section className="chat">

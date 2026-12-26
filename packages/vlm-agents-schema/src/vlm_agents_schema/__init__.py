@@ -38,12 +38,16 @@ class WatchRule:
 
     def __post_init__(self) -> None:
         _require_text(self.prompt, "prompt")
-        if not 3 <= self.interval_sec <= 60:
-            raise ValueError("interval_sec must be 3..60")
-        if not 1 <= self.confirm <= 5:
-            raise ValueError("confirm must be 1..5")
-        if not 0 <= self.cooldown_sec <= 600:
-            raise ValueError("cooldown_sec must be 0..600")
+        if len(self.prompt) > 500:
+            raise ValueError("prompt must be at most 500 characters")
+        if type(self.interval_sec) is not int or not 3 <= self.interval_sec <= 60:
+            raise ValueError("interval_sec must be an int 3..60")
+        if type(self.confirm) is not int or not 1 <= self.confirm <= 5:
+            raise ValueError("confirm must be an int 1..5")
+        if type(self.cooldown_sec) is not int or not 0 <= self.cooldown_sec <= 600:
+            raise ValueError("cooldown_sec must be an int 0..600")
+        if type(self.enabled) is not bool:
+            raise ValueError("enabled must be a bool")
         if self.severity not in _SEVERITIES:
             raise ValueError(f"severity must be one of {_SEVERITIES}")
 

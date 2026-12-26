@@ -107,6 +107,12 @@ test(
       (await call({ op: "chat", model: "demo", jpeg, question: "x", reasoning_effort: "bogus" })).status,
       400,
     );
+    const check = await call({ op: "check", session: "a".repeat(32), prompt: "사람이 보이는가" });
+    assert.equal(check.status, 200);
+    assert.equal(requests.at(-1).path, "/v1/lamp/ask");
+    assert.equal(requests.at(-1).body.max_tokens, 256);
+    assert.match(requests.at(-1).body.question, /사람이 보이는가/);
+    assert.match(requests.at(-1).body.question, /JSON/);
     const session = "a".repeat(32);
     for (const op of ["frame", "ask", "end"]) {
       const reply = await call({ op, session, jpeg, question: "before?" });

@@ -33,11 +33,11 @@ class ApiHandlers:
         try:
             rule = WatchRule(
                 prompt=body.get("prompt", ""),
-                interval_sec=int(body.get("interval_sec", 5)),
-                confirm=int(body.get("confirm", 2)),
-                cooldown_sec=int(body.get("cooldown_sec", 60)),
+                interval_sec=body.get("interval_sec", 5),
+                confirm=body.get("confirm", 2),
+                cooldown_sec=body.get("cooldown_sec", 60),
                 severity=body.get("severity", "info"),
-                enabled=bool(body.get("enabled", True)),
+                enabled=body.get("enabled", True),
                 id=session,
             )
         except (ValueError, TypeError) as exc:
@@ -49,7 +49,7 @@ class ApiHandlers:
         session = self._session(body)
         if session is None:
             return 400, {"error": "invalid session"}
-        rows = self.ledger.query(body.get("from"), body.get("to"))
+        rows = self.ledger.query(body.get("from"), body.get("to"), session_id=session)
         return 200, {"events": [r.to_dict() for r in rows]}
 
     async def snapshot(self, body: dict) -> tuple[int, dict]:

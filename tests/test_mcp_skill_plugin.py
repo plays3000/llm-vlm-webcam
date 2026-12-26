@@ -28,7 +28,8 @@ class TestMCP(unittest.TestCase):
         self.assertIn("사람", result["content"][0]["text"])
 
     def test_unknown_tool_error(self):
-        with self.assertRaises(KeyError):
+        from vlm_agents_core.mcp import MCPError
+        with self.assertRaises(MCPError):
             self._server().handle("tools/call", {"name": "nope", "arguments": {}})
 
     def test_initialize(self):

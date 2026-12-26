@@ -55,8 +55,12 @@ class App:
         self.on_chunk = on_chunk
         self.on_notice = on_notice
         self.session_id = sessions.create()
+        self.job = None
         self.reasoning_effort = "low"
         self.rule = ""
+        self.watch_rule: WatchRule | None = None
+        self.watch_confirm = 2
+        self.watch_cooldown = 60
         self.watcher: LampWatcher | None = None
         self.state = "중지"
 
@@ -65,6 +69,23 @@ class App:
             self.on_notice(" ".join(str(a) for a in args))
         else:
             self.out(*args)
+
+    async def doctor(self) -> list[str]:
+        """Read-only diagnostics: no frames are sent, no model call is made."""
+        import shutil
+        lines = []
+        cfg = getattr(self, "config", None)
+        lines.append(f"설정: {getattr(cfg, '_source', '기본값')} / url={self.provider.url or '(미연결)'}")
+        lines.append(f"키: {'있음' if self.provider.api_key else '없음'} (값은 표시하지 않음)")
+        lines.append(f"모델: {self.provider.model or '(미선택)'} / lamp={self.provider.lamp} chat={getattr(self.provider, 'chat', '미확인')} fps={self.provider.fps}")
+        lines.append(f"FFmpeg: {'있음' if shutil.which('ffmpeg') else '없음'}")
+        lines.append(f"카메라: {getattr(self, 'camera', '') or '(미설정)'}")
+        try:
+            self.ledger.query(limit=1)
+            lines.append("이벤트 DB: 쓰기 가능")
+        except Exception as exc:  # noqa: BLE001
+            lines.append(f"이벤트 DB: 오류 ({type(exc).__name__})")
+        return lines
 
     async def command(self, line: str) -> None:
         cmd, _, arg = line.partition(" ")
@@ -85,6 +106,51 @@ class App:
             self._notice("채팅 기록 초기화")
         elif watching and cmd in ("/connect", "/model", "/models", "/rule", "/watch"):
             self._notice("먼저 /stop 으로 감시를 중지하세요.")
+        elif cmd == "/camera":
+            from .camera import list_devices, test_one_frame
+
+            if arg == "list":
+                devices = list_devices()
+                self._notice("카메라 장치: " + (", ".join(devices) if devices else "(없음 — 브라우저 입력 또는 파일·RTSP 사용)"))
+            elif arg == "test":
+                if self.job is not None and not self.job.done():
+                    raise ValueError("감시 중에는 카메라 시험을 할 수 없습니다. 먼저 /stop하세요.")
+                src = os.getenv("VLM_AGENTS_CAMERA", "") or getattr(self, "camera", "")
+                if not src:
+                    raise ValueError("VLM_AGENTS_CAMERA가 필요합니다.")
+                width, height = await test_one_frame(src)
+                self._notice(f"프레임 디코드 성공 · {width}×{height} (모델 호출 없음)")
+            else:
+                self._notice("사용법: /camera list | /camera test")
+        elif cmd == "/agent":
+            if not arg:
+                self._notice("사용법: /agent <질문>")
+                return
+            from vlm_agents_core.permission import PermissionGate
+            from vlm_agents_core.tool import ToolRegistry, run_tool_loop
+            from vlm_agents_protocol import ChatRequest
+
+            registry = ToolRegistry()
+            registry.register("search_events", lambda a: [r.to_dict() for r in self.ledger.search(a.get("text", ""))], description="이벤트 검색")
+            registry.register("get_timeline", lambda a: [r.to_dict() for r in self.ledger.query(a.get("from"), a.get("to"))], description="시간 범위 이벤트")
+            registry.register("get_identity_history", lambda a: {"label": a.get("label", ""), "first_last": self.ledger.first_last(a.get("label", ""))}, description="라벨 출현 기록")
+
+            async def model_fn(messages, tools):
+                return await self.provider.chat_message(ChatRequest(
+                    model=self.provider.model, messages=messages, tools=tools,
+                    reasoning_effort=self.reasoning_effort))
+
+            try:
+                answer = await run_tool_loop(
+                    model_fn, registry, [{"role": "user", "content": arg}],
+                    gate=PermissionGate("ask"))
+            except AttributeError:
+                self._notice("이 서버는 도구 호출을 지원하지 않습니다. /events를 사용하세요.")
+                return
+            self._notice(answer or "중단됨: 도구 호출 한도 초과")
+        elif cmd == "/doctor":
+            for line in await self.doctor():
+                self._notice(line)
         elif cmd == "/thinking":
             if arg in ("none", "minimal", "low", "medium", "high", "xhigh"):
                 self.reasoning_effort = arg
@@ -102,6 +168,11 @@ class App:
             self._notice("선택 ·", clean_text(arg))
         elif cmd == "/rule":
             if arg:
+                base = self.watch_rule or WatchRule(prompt=arg)
+                self.watch_rule = WatchRule(
+                    prompt=arg, interval_sec=base.interval_sec, confirm=base.confirm,
+                    cooldown_sec=base.cooldown_sec, severity=base.severity,
+                    enabled=base.enabled)
                 self.rule = arg
             self._notice("조건 ·", self.rule or "미설정")
         elif cmd == "/detect":
@@ -143,7 +214,9 @@ class App:
         return "".join(parts)
 
     async def start_watch(self) -> None:
-        src = os.getenv("VLM_AGENTS_CAMERA", "")
+        if self.job is not None and not self.job.done():
+            raise ValueError("이미 감시가 실행 중입니다. 먼저 /stop으로 중지하세요.")
+        src = os.getenv("VLM_AGENTS_CAMERA", "") or getattr(self, "camera", "")
         if not self.rule or not src:
             raise ValueError("/rule 조건과 VLM_AGENTS_CAMERA가 필요합니다.")
         if not shutil.which("ffmpeg"):
@@ -154,19 +227,25 @@ class App:
         self.job.add_done_callback(self._watch_done)
 
     def _watch_done(self, task) -> None:
+        if self.job is not task:
+            return  # stale callback from a previous run must not clear new state
+        self.job = None
         self.state = "중지"
         if not task.cancelled() and task.exception():
             self.out("감시 오류 ·", error_text(task.exception()))
 
     async def stop(self) -> None:
-        job = getattr(self, "job", None)
-        if job:
+        job = self.job
+        self.job = None
+        if job and not job.done():
             job.cancel()
             await aio.gather(job, return_exceptions=True)
-            self.job = None
-        if self.watcher:
-            await self.watcher.stop()
-            self.watcher = None
+        watcher, self.watcher = self.watcher, None
+        if watcher is not None:
+            try:
+                await watcher.stop()
+            except Exception:  # noqa: BLE001 - cleanup must continue
+                pass
         self.state = "중지"
 
     async def _watch_ffmpeg(self, src: str) -> None:
@@ -207,10 +286,13 @@ class App:
                 await proc.communicate()
             await aio.sleep(3)
 
-    async def run_watch(self, frame_iter: AsyncIterator[str], *, interval_sec: int = 3,
+    async def run_watch(self, frame_iter: AsyncIterator[str], *, interval_sec: int = 5,
                         confirm: int = 2) -> None:
         """LAMP path: push frames, check periodically. Used by tests with fake iterators."""
-        rule = WatchRule(prompt=self.rule, confirm=confirm)
+        base = self.watch_rule or WatchRule(prompt=self.rule)
+        rule = WatchRule(prompt=base.prompt, interval_sec=base.interval_sec,
+                         confirm=confirm, cooldown_sec=base.cooldown_sec,
+                         severity=base.severity, enabled=base.enabled)
         self.watcher = LampWatcher(self.provider, self.ledger, rule)
         last_check = 0.0
         async for jpeg in frame_iter:
@@ -225,7 +307,11 @@ class App:
     async def _watch_chat_fallback(self, frame_iter: AsyncIterator[str]) -> None:
         """Legacy chat fallback: 4 sampled frames per check, verdict JSON."""
         from vlm_agents_core.snapshot import FrameBuffer
+        from vlm_agents_core.watch import WatchStateMachine, process_verdict
 
+        base = self.watch_rule or WatchRule(prompt=self.rule)
+        machine = WatchStateMachine(base)
+        run_session = self.session_id  # fixed for the whole watch run
         buf: FrameBuffer[tuple[float, dict, float]] = FrameBuffer(maxlen=20)
         last_check = 0.0
         async for jpeg in frame_iter:
@@ -249,10 +335,9 @@ class App:
             except Exception as exc:  # noqa: BLE001 - watch must survive model errors
                 self.out("감시 ·", error_text(exc))
                 continue
-            if verdict.state == "yes":
-                from vlm_agents_schema import EventRecord
-                self.ledger.record(EventRecord(
-                    session_id=self.session_id, label=self.rule, severity="info",
-                    reason=verdict.summary,
-                    detected_at=datetime.now(timezone.utc).isoformat(), source="chat"))
-                self.out("\a감지 · " + verdict.summary)
+            record = process_verdict(
+                machine, verdict, monotonic_now=time.monotonic(),
+                detected_at=datetime.now(timezone.utc).isoformat(),
+                session_id=run_session, source="chat", ledger=self.ledger)
+            if record is not None:
+                self.out("\a감지 · " + record.reason)

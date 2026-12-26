@@ -19,6 +19,14 @@ class PermissionGate:
         return not write
 
     async def confirm(self, name: str, *, write: bool, prompt) -> bool:
-        if self.check(name, write=write):
+        if self.mode == "deny":
+            return False
+        if self.mode == "allow":
             return True
-        return bool(await prompt(f"{name} 도구를 실행할까요? (y/N) ")) if write else False
+        # ask mode: reads are free, writes need explicit approval.
+        if not write:
+            return True
+        try:
+            return bool(await prompt(f"{name} 도구를 실행할까요? (y/N) "))
+        except Exception:  # noqa: BLE001 - no approval UI / cancelled -> deny
+            return False
