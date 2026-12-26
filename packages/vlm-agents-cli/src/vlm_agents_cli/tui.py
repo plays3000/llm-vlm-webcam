@@ -1,9 +1,10 @@
-"""prompt-toolkit REPL (OpenCode tui analogue)."""
+"""Entry point: full-screen Textual UI on a TTY, prompt-toolkit REPL otherwise."""
 from __future__ import annotations
 
 import asyncio as aio
 import os
 import re
+import sys
 from pathlib import Path
 
 import httpx
@@ -20,45 +21,73 @@ from .app import App, error_text
 from .commands import HELP
 
 
-async def main() -> None:
+def _build_app() -> tuple[App, httpx.AsyncClient]:
     cfg = load_config(Path("vlm-agents.toml") if Path("vlm-agents.toml").is_file() else None)
     home = cfg.home
     home.mkdir(parents=True, exist_ok=True)
-    async with httpx.AsyncClient(timeout=120, trust_env=False) as http:
-        provider = RadianceProvider(http, api_key=cfg.api_key)
-        app = App(provider, SessionStore(home / "sessions.db"),
-                  EventLedger(home / "events.db"), http=http)
-        session = PromptSession(
-            completer=WordCompleter(re.findall(r"/[a-z]+", HELP.split("환경 변수")[0]), WORD=True),
-            complete_while_typing=False)
-        print("vlm-agents CLI   /help 명령어   /quit 종료   |   세션·이벤트 SQLite 저장")
-        with patch_stdout():
-            try:
-                if cfg.url:
-                    try:
-                        await app.command("/connect " + cfg.url)
-                    except Exception as exc:  # noqa: BLE001
-                        print(error_text(exc))
-                while True:
-                    try:
-                        line = (await session.prompt_async("vlm-agents> ")).strip()
-                        if line in ("/quit", "/exit"):
-                            break
-                        if line:
-                            await app.command(line)
-                    except EOFError:
+    http = httpx.AsyncClient(timeout=120, trust_env=False)
+    provider = RadianceProvider(http, api_key=cfg.api_key)
+    return App(provider, SessionStore(home / "sessions.db"),
+               EventLedger(home / "events.db"), http=http), http
+
+
+async def _legacy_main() -> None:
+    app, http = _build_app()
+    session = PromptSession(
+        completer=WordCompleter(re.findall(r"/[a-z]+", HELP.split("환경 변수")[0]), WORD=True),
+        complete_while_typing=False)
+    print("vlm-agents CLI   /help 명령어   /quit 종료   |   세션·이벤트 SQLite 저장")
+    with patch_stdout():
+        try:
+            if os.getenv("RADIANCE_URL"):
+                try:
+                    await app.command("/connect " + os.getenv("RADIANCE_URL"))
+                except Exception as exc:  # noqa: BLE001
+                    print(error_text(exc))
+            while True:
+                try:
+                    line = (await session.prompt_async("vlm-agents> ")).strip()
+                    if line in ("/quit", "/exit"):
                         break
-                    except KeyboardInterrupt:
-                        print("입력 취소")
-                    except Exception as exc:  # noqa: BLE001
-                        print("오류 ·", error_text(exc))
-            finally:
-                await app.stop()
+                    if line:
+                        await app.command(line)
+                except EOFError:
+                    break
+                except KeyboardInterrupt:
+                    print("입력 취소")
+                except Exception as exc:  # noqa: BLE001
+                    print("오류 ·", error_text(exc))
+        finally:
+            await app.stop()
+            await http.aclose()
 
 
 def run() -> None:
+    if not sys.stdout.isatty():
+        try:
+            aio.run(_legacy_main())
+        except KeyboardInterrupt:
+            pass
+        except ValueError as exc:
+            raise SystemExit(error_text(exc)) from exc
+        return
+    from .tui_app import VlmAgentsApp
+
+    async def _launch() -> None:
+        app, http = _build_app()
+        try:
+            if os.getenv("RADIANCE_URL"):
+                try:
+                    await app.command("/connect " + os.getenv("RADIANCE_URL"))
+                except Exception as exc:  # noqa: BLE001
+                    print(error_text(exc))
+            await VlmAgentsApp(app).run_async()
+        finally:
+            await app.stop()
+            await http.aclose()
+
     try:
-        aio.run(main())
+        aio.run(_launch())
     except KeyboardInterrupt:
         pass
     except ValueError as exc:
