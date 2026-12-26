@@ -41,8 +41,9 @@ class TestFocusAndDetect(unittest.IsolatedAsyncioTestCase):
                 await pilot.press("enter")
                 await pilot.pause()
                 self.assertEqual(app.rule, "차량이 진입했는가")
-                self.assertEqual(app.watch_confirm, 3)
-                self.assertEqual(app.watch_cooldown, 30)
+                self.assertEqual(app.watch_rule.confirm, 3)
+                self.assertEqual(app.watch_rule.cooldown_sec, 30)
+                self.assertEqual(app.watch_rule.severity, "warning")
                 self.assertEqual(started, [True])
 
     async def test_detect_command_sets_rule_and_starts(self):

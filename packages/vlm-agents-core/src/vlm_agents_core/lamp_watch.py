@@ -20,11 +20,15 @@ _PROMPT_PREFIX = (
 
 class LampWatcher:
     def __init__(self, provider, ledger: EventLedger, rule: WatchRule,
-                 session: str | None = None) -> None:
+                 session: str | None = None, *,
+                 owner_session_id: str | None = None) -> None:
         self.provider = provider
         self.ledger = ledger
         self.rule = rule
+        # Transport session (frame/ask/end) is separate from the owner session
+        # used for ledger records and queries.
         self.session = session or secrets.token_hex(16)
+        self.owner_session_id = owner_session_id or secrets.token_hex(16)
         self.machine = WatchStateMachine(rule)
         self.last_stats = None
         self.invalid_count = 0
@@ -48,7 +52,7 @@ class LampWatcher:
         record = process_verdict(
             self.machine, verdict, monotonic_now=now,
             detected_at=datetime.fromtimestamp(now, tz=timezone.utc).isoformat(),
-            session_id=self.session, source="lamp", ledger=self.ledger)
+            session_id=self.owner_session_id, source="lamp", ledger=self.ledger)
         return record is not None
 
     async def stop(self) -> None:

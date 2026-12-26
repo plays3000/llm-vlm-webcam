@@ -5,6 +5,7 @@ multi-line composer pinned to the bottom, persistent status line.
 """
 from __future__ import annotations
 
+import os
 import time
 from collections import deque
 from pathlib import Path
@@ -17,7 +18,8 @@ from textual.widgets import Input, Static
 
 from .app import App, error_text
 from .command_palette import CommandPalette
-from .dialogs import HelpDialog, McpDialog, ModelDialog, SessionDialog, WatchDialog
+from .commands import matching_commands, split_command
+from .dialogs import HelpDialog, McpDialog, ModelDialog, ReasoningDialog, SessionDialog, WatchDialog
 from .state import format_header, should_show_sidebar
 from .widgets import ChatView, EventPanel, SessionPanel, WatchPanel
 from .widgets.composer import Composer, ComposerSubmitted
@@ -32,6 +34,7 @@ class VlmAgentsApp(TextualApp):
         Binding("ctrl+b", "toggle_sidebar", "사이드바 토글"),
         Binding("f1", "help", "도움말"),
         Binding("f2", "detect", "감지 조건 입력"),
+        Binding("f3", "terminal", "대화형 터미널"),
         Binding("ctrl+q", "quit", "종료"),
     ]
 
@@ -125,14 +128,41 @@ class VlmAgentsApp(TextualApp):
         line = event.text.strip()
         if not line:
             return
+        if event.shell:
+            await self._run_shell_line(line)
+            return
         if line in ("/quit", "/exit"):
             self.exit()
+            return
+        first, rest = split_command(line)
+        if first == "/reasoning" and not rest:
+            self.push_screen(ReasoningDialog(self.agent.reasoning_effort),
+                             self._apply_reasoning)
+            return
+        if first == "/help":
+            self.push_screen(HelpDialog(query=rest))
             return
         if self._busy:
             self._queue.append(line)
             self.query_one(ChatView).append_system(f"대기열에 추가됨 ({len(self._queue)}건)")
             return
         await self._run_line(line)
+
+    async def _run_shell_line(self, command: str) -> None:
+        from vlm_agents_core.shell import ShellManager, ShellRequest
+
+        manager = getattr(self.agent, "_shell_manager", None)
+        if manager is None:
+            manager = ShellManager()
+            self.agent._shell_manager = manager
+        try:
+            info = await manager.start(self.agent.session_id,
+                                       ShellRequest(command, Path.cwd()))
+            page = manager.output(self.agent.session_id, info.id)
+            self.query_one(ChatView).append_system(
+                f"[{info.id}] {info.status} exit={info.exit_code}\n{page.output}")
+        except Exception as exc:  # noqa: BLE001
+            self.query_one(ChatView).append_system("셸 오류 · " + error_text(exc))
 
     async def _run_line(self, line: str) -> None:
         chat = self.query_one(ChatView)
@@ -199,9 +229,9 @@ class VlmAgentsApp(TextualApp):
 
     def _apply_detect(self, spec) -> None:
         if isinstance(spec, dict) and spec.get("prompt"):
-            self.agent.rule = spec["prompt"]
-            self.agent.watch_confirm = spec.get("confirm", 2)
-            self.agent.watch_cooldown = spec.get("cooldown_sec", 60)
+            self.agent.set_rule(spec["prompt"], confirm=spec.get("confirm", 2),
+                                cooldown_sec=spec.get("cooldown_sec", 60),
+                                severity=spec.get("severity", "info"))
             self.run_worker(self.agent.start_watch(), exclusive=False)
         elif isinstance(spec, str) and spec:
             self.run_worker(self.agent.command("/detect " + spec), exclusive=False)
@@ -215,5 +245,30 @@ class VlmAgentsApp(TextualApp):
             self.query_one(ChatView).append_system(f"세션 전환: {session_id[:8]}")
             self._refresh()
 
+    def _apply_reasoning(self, value: str | None) -> None:
+        if not value:
+            return
+        self.agent.reasoning_effort = value
+        self.query_one(ChatView).append_system(f"추론 단계 {value} · 다음 요청부터 적용")
+        self.query_one("#input").focus()
+
     def action_help(self) -> None:
         self.push_screen(HelpDialog())
+
+    async def action_terminal(self) -> None:
+        """Hand control to a local PTY shell, then restore the TUI."""
+        if os.name != "posix":
+            self.query_one(ChatView).append_system("/terminal은 POSIX 전용입니다. /shell을 사용하세요.")
+            return
+        from vlm_agents_core.terminal_pty import TerminalPty
+
+        pty = TerminalPty()
+        try:
+            with self.suspend():
+                await pty.open(self.size.width, self.size.height)
+                await pty.wait()
+        except Exception as exc:  # noqa: BLE001
+            self.query_one(ChatView).append_system("터미널 오류 · " + error_text(exc))
+            return
+        finally:
+            await pty.close()

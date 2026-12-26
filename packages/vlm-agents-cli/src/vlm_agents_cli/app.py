@@ -56,11 +56,26 @@ class App:
         self.on_notice = on_notice
         self.session_id = sessions.create()
         self.job = None
+        self.watcher = None
+        self.state = "중지"
         self.reasoning_effort = "low"
-        self.rule = ""
         self.watch_rule: WatchRule | None = None
-        self.watch_confirm = 2
-        self.watch_cooldown = 60
+
+    @property
+    def rule(self) -> str:
+        return self.watch_rule.prompt if self.watch_rule else ""
+
+    def set_rule(self, prompt: str, **changes) -> WatchRule:
+        """Single source of truth for the watch rule. Rejects while running."""
+        if self.job is not None and not self.job.done():
+            raise ValueError("먼저 /stop으로 감시를 중지하세요.")
+        from dataclasses import replace
+
+        prompt = prompt.strip()
+        base = self.watch_rule or WatchRule(prompt=prompt)
+        candidate = replace(base, prompt=prompt, **changes)
+        self.watch_rule = candidate
+        return candidate
         self.watcher: LampWatcher | None = None
         self.state = "중지"
 
@@ -88,11 +103,14 @@ class App:
         return lines
 
     async def command(self, line: str) -> None:
-        cmd, _, arg = line.partition(" ")
-        arg = arg.strip()
+        from .commands import split_command
+
+        cmd, arg = split_command(line)
         watching = self.watcher is not None
         if cmd == "/help":
-            self._notice(HELP)
+            from .commands import render_help
+
+            self._notice(render_help(arg))
         elif cmd == "/status":
             self._notice(clean_text(f"{self.provider.url}  {self.provider.model} | 감시 {self.state} | 조건 {self.rule or '없음'}"))
         elif cmd == "/events":
@@ -126,14 +144,27 @@ class App:
             if not arg:
                 self._notice("사용법: /agent <질문>")
                 return
+            from vlm_agents_core.event_tools import EVENT_TOOLS, ToolArgError, call_event_tool
             from vlm_agents_core.permission import PermissionGate
             from vlm_agents_core.tool import ToolRegistry, run_tool_loop
             from vlm_agents_protocol import ChatRequest
 
             registry = ToolRegistry()
-            registry.register("search_events", lambda a: [r.to_dict() for r in self.ledger.search(a.get("text", ""))], description="이벤트 검색")
-            registry.register("get_timeline", lambda a: [r.to_dict() for r in self.ledger.query(a.get("from"), a.get("to"))], description="시간 범위 이벤트")
-            registry.register("get_identity_history", lambda a: {"label": a.get("label", ""), "first_last": self.ledger.first_last(a.get("label", ""))}, description="라벨 출현 기록")
+            owner = self.session_id
+
+            def _tool(name):
+                def handler(args):
+                    try:
+                        result = call_event_tool(self.ledger, owner, name, args)
+                    except ToolArgError as exc:
+                        return f"오류: {exc}"
+                    return result["content"][0]["text"]
+                return handler
+
+            for spec in EVENT_TOOLS:
+                registry.register(spec["name"], _tool(spec["name"]),
+                                  description=spec["description"],
+                                  parameters=spec["inputSchema"])
 
             async def model_fn(messages, tools):
                 return await self.provider.chat_message(ChatRequest(
@@ -148,12 +179,62 @@ class App:
                 self._notice("이 서버는 도구 호출을 지원하지 않습니다. /events를 사용하세요.")
                 return
             self._notice(answer or "중단됨: 도구 호출 한도 초과")
+        elif cmd == "/shell":
+            if not arg:
+                self._notice("사용법: /shell <명령>")
+                return
+            from vlm_agents_core.shell import ShellManager, ShellRequest
+
+            if not hasattr(self, "_shell_manager"):
+                self._shell_manager = ShellManager()
+            info = await self._shell_manager.start(
+                self.session_id, ShellRequest(arg, Path.cwd()))
+            page = self._shell_manager.output(self.session_id, info.id)
+            self._notice(f"[{info.id}] {info.status} exit={info.exit_code}\n{page.output}")
+        elif cmd == "/jobs":
+            from vlm_agents_core.shell import ShellManager
+
+            manager = getattr(self, "_shell_manager", None)
+            if manager is None:
+                self._notice("실행 중인 셸 작업이 없습니다.")
+            else:
+                jobs = manager.list_jobs(self.session_id)
+                self._notice("\n".join(f"{j.id} · {j.status} · {j.command}" for j in jobs)
+                             or "실행 중인 셸 작업이 없습니다.")
+        elif cmd == "/output":
+            manager = getattr(self, "_shell_manager", None)
+            if manager is None or not arg:
+                self._notice("사용법: /output <sh_작업 ID>")
+                return
+            try:
+                page = manager.output(self.session_id, arg)
+            except KeyError:
+                self._notice("해당 작업이 없습니다.")
+                return
+            self._notice(page.output + ("\n… (잘림)" if page.truncated else ""))
+        elif cmd == "/kill":
+            manager = getattr(self, "_shell_manager", None)
+            if manager is None or not arg:
+                self._notice("사용법: /kill <sh_작업 ID>")
+                return
+            try:
+                info = await manager.stop(self.session_id, arg)
+            except KeyError:
+                self._notice("해당 작업이 없습니다.")
+                return
+            self._notice(f"{info.id} · {info.status}")
         elif cmd == "/doctor":
             for line in await self.doctor():
                 self._notice(line)
-        elif cmd == "/thinking":
-            if arg in ("none", "minimal", "low", "medium", "high", "xhigh"):
-                self.reasoning_effort = arg
+        elif cmd == "/reasoning":
+            if arg:
+                from vlm_agents_schema import parse_reasoning
+
+                try:
+                    self.reasoning_effort = parse_reasoning(arg)
+                except ValueError as exc:
+                    self._notice(f"오류 · {exc} (현재 {self.reasoning_effort} 유지)")
+                    return
             self._notice("생각 단계 ·", self.reasoning_effort)
         elif cmd in ("/connect", "/models"):
             dest = "http://127.0.0.1:8000/v1" if arg in ("local", "localhost") else arg
@@ -168,16 +249,11 @@ class App:
             self._notice("선택 ·", clean_text(arg))
         elif cmd == "/rule":
             if arg:
-                base = self.watch_rule or WatchRule(prompt=arg)
-                self.watch_rule = WatchRule(
-                    prompt=arg, interval_sec=base.interval_sec, confirm=base.confirm,
-                    cooldown_sec=base.cooldown_sec, severity=base.severity,
-                    enabled=base.enabled)
-                self.rule = arg
+                self.set_rule(arg)
             self._notice("조건 ·", self.rule or "미설정")
         elif cmd == "/detect":
             if arg:
-                self.rule = arg
+                self.set_rule(arg)
             if not self.rule:
                 raise ValueError("/detect <감지할 이벤트> 또는 /rule 조건을 먼저 설정하세요.")
             await self.start_watch()
@@ -293,7 +369,8 @@ class App:
         rule = WatchRule(prompt=base.prompt, interval_sec=base.interval_sec,
                          confirm=confirm, cooldown_sec=base.cooldown_sec,
                          severity=base.severity, enabled=base.enabled)
-        self.watcher = LampWatcher(self.provider, self.ledger, rule)
+        self.watcher = LampWatcher(self.provider, self.ledger, rule,
+                                   owner_session_id=self.session_id)
         last_check = 0.0
         async for jpeg in frame_iter:
             await self.watcher.push_frame(jpeg)

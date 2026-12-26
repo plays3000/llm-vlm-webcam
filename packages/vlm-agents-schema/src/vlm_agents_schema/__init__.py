@@ -8,6 +8,13 @@ from typing import Any, Literal
 
 Severity = Literal["info", "warning", "critical"]
 VerdictState = Literal["yes", "no", "unknown"]
+REASONING_LEVELS = ("none", "minimal", "low", "medium", "high", "xhigh")
+
+
+def parse_reasoning(value: str) -> str:
+    if not isinstance(value, str) or value.strip().lower() not in REASONING_LEVELS:
+        raise ValueError("추론 단계는 " + ", ".join(REASONING_LEVELS) + " 중 선택하세요.")
+    return value.strip().lower()
 _SEVERITIES = ("info", "warning", "critical")
 _STATES = ("yes", "no", "unknown")
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")

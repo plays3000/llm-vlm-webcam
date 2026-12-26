@@ -2,21 +2,11 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 
+from .event_tools import EVENT_TOOLS, ToolArgError, call_event_tool
 from .memory import EventLedger
 
-_TOOLS = [
-    {"name": "search_events", "description": "Search recorded events by text (session-scoped).",
-     "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}},
-                     "required": ["text"]}},
-    {"name": "get_timeline", "description": "List events in a UTC time range (session-scoped).",
-     "inputSchema": {"type": "object", "properties": {
-         "from": {"type": "string"}, "to": {"type": "string"}}}},
-    {"name": "get_identity_history", "description": "First/last seen and count for a label (session-scoped).",
-     "inputSchema": {"type": "object", "properties": {"label": {"type": "string"}},
-                     "required": ["label"]}},
-]
+_TOOLS = EVENT_TOOLS
 
 _SUPPORTED_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
 
@@ -48,42 +38,13 @@ class MCPServer:
             return self._call(params.get("name", ""), params.get("arguments") or {})
         raise MCPError(-32601, f"method not found: {method}")
 
-    @staticmethod
-    def _require_text(args: dict, key: str, *, max_len: int = 500) -> str:
-        value = args.get(key)
-        if not isinstance(value, str) or not value.strip() or len(value) > max_len:
-            raise MCPError(-32602, f"invalid argument: {key}")
-        return value
-
-    @staticmethod
-    def _parse_time(value, key: str) -> str | None:
-        if value is None:
-            return None
-        if not isinstance(value, str):
-            raise MCPError(-32602, f"invalid argument: {key}")
-        try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).isoformat()
-        except ValueError as exc:
-            raise MCPError(-32602, f"invalid argument: {key}") from exc
-
     def _call(self, name: str, args: dict) -> dict:
-        if name == "search_events":
-            payload = [r.to_dict() for r in self.ledger.search(
-                self._require_text(args, "text"), session_id=self.session_id, limit=20)]
-        elif name == "get_timeline":
-            start = self._parse_time(args.get("from"), "from")
-            end = self._parse_time(args.get("to"), "to")
-            if start and end and start > end:
-                raise MCPError(-32602, "invalid range: from must be <= to")
-            payload = [r.to_dict() for r in self.ledger.query(
-                start, end, session_id=self.session_id, limit=20)]
-        elif name == "get_identity_history":
-            label = self._require_text(args, "label")
-            first, last, count = self.ledger.first_last(label, session_id=self.session_id)
-            payload = {"label": label, "first_seen": first, "last_seen": last, "count": count}
-        else:
-            raise MCPError(-32602, f"unknown tool: {name}")
-        return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]}
+        if not isinstance(args, dict):
+            raise MCPError(-32602, "arguments must be an object")
+        try:
+            return call_event_tool(self.ledger, self.session_id, name, args)
+        except ToolArgError as exc:
+            raise MCPError(-32602, str(exc)) from exc
 
 
 async def serve_stdio(server: MCPServer) -> None:

@@ -156,17 +156,26 @@ async def _run_watch_cli(argv: list[str]) -> int:
 
 
 def _run_mcp(argv: list[str] | None = None) -> None:
+    import argparse
+    import re
+
     from vlm_agents_core.mcp import MCPServer, serve_stdio
 
+    parser = argparse.ArgumentParser(prog="vlm-agents mcp")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--session", help="32-hex session to scope all tools to")
+    group.add_argument("--all-sessions", action="store_true",
+                       help="explicitly read the whole ledger (local user only)")
+    try:
+        args = parser.parse_args(list(argv or sys.argv[1:]))
+    except SystemExit as exc:
+        raise SystemExit(exc.code or 2) from exc
+    if args.session and not re.fullmatch(r"[0-9a-f]{32}", args.session):
+        raise SystemExit("오류: --session은 소문자 16진수 32자여야 합니다.")
     cfg = load_config(None)
     cfg.home.mkdir(parents=True, exist_ok=True)
-    session_id = None
-    args = list(argv or sys.argv[1:])
-    if "--session" in args:
-        idx = args.index("--session")
-        if idx + 1 < len(args):
-            session_id = args[idx + 1]
-    aio.run(serve_stdio(MCPServer(EventLedger(cfg.home / "events.db"), session_id=session_id)))
+    aio.run(serve_stdio(MCPServer(EventLedger(cfg.home / "events.db"),
+                                  session_id=args.session if args.session else None)))
 
 
 def run() -> None:

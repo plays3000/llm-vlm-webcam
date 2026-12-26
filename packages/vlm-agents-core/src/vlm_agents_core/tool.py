@@ -9,12 +9,14 @@ Handler = Callable[[dict[str, Any]], Any]
 
 
 class ToolRegistry:
-    def __init__(self) -> None:
-        self._tools: dict[str, tuple[Handler, str, bool]] = {}
+    def __init__(self, gate=None) -> None:
+        self._tools: dict[str, tuple[Handler, str, bool, dict[str, Any]]] = {}
+        self.gate = gate
 
     def register(self, name: str, handler: Handler, *, description: str = "",
-                 write: bool = False) -> None:
-        self._tools[name] = (handler, description, write)
+                 write: bool = False, parameters: dict[str, Any] | None = None) -> None:
+        self._tools[name] = (handler, description, write, parameters or
+                             {"type": "object", "properties": {}, "required": []})
 
     def is_write(self, name: str) -> bool:
         return self._tools[name][2]
@@ -22,14 +24,15 @@ class ToolRegistry:
     def definitions(self) -> list[dict[str, Any]]:
         return [
             {"type": "function", "function": {"name": name, "description": desc,
-                                              "parameters": {"type": "object", "properties": {},
-                                                             "required": []}}}
-            for name, (_, desc, _) in self._tools.items()
+                                              "parameters": params}}
+            for name, (_, desc, _, params) in self._tools.items()
         ]
 
     async def call(self, name: str, args: dict[str, Any]) -> Any:
         if name not in self._tools:
             raise KeyError(name)
+        if self.gate is not None and not self.gate.check(name, write=self.is_write(name)):
+            raise PermissionError(f"거부됨: {name}")
         result = self._tools[name][0](args)
         if isinstance(result, Awaitable):
             result = await result

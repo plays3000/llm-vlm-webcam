@@ -25,9 +25,15 @@ class EventLedger:
             );
             CREATE INDEX IF NOT EXISTS idx_events_detected ON events(detected_at);
             CREATE INDEX IF NOT EXISTS idx_events_label ON events(label);
+            CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id, detected_at, id);
             """
         )
         self.db.commit()
+
+    def count(self, session_id: str) -> int:
+        row = self.db.execute(
+            "SELECT COUNT(*) AS c FROM events WHERE session_id = ?", (session_id,)).fetchone()
+        return int(row["c"] or 0)
 
     def columns(self) -> list[str]:
         return [r[1] for r in self.db.execute("PRAGMA table_info(events)")]
