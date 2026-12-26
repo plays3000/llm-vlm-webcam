@@ -2,20 +2,20 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from muse_core.bus import Bus
-from muse_core.config import Config, load_config
+from vlm_agents_core.bus import Bus
+from vlm_agents_core.config import Config, load_config
 
 
 class TestConfig(unittest.TestCase):
     def test_env_overrides(self):
         cfg = Config.from_env({"RADIANCE_URL": "http://127.0.0.1:8000/v1",
-                               "MUSE_MODEL": "muse-glimmer-1.5-30b-pi-agent"})
+                               "VLM_AGENTS_MODEL": "muse-glimmer-1.5-30b-pi-agent"})
         self.assertEqual(cfg.url, "http://127.0.0.1:8000/v1")
         self.assertEqual(cfg.model, "muse-glimmer-1.5-30b-pi-agent")
 
     def test_toml_file(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "muse.toml"
+            p = Path(d) / "vlm-agents.toml"
             p.write_text('[server]\nurl = "http://127.0.0.1:9000/v1"\nmodel = "qwen4-35b-a3b"\n', encoding="utf-8")
             cfg = load_config(p, {})
             self.assertEqual(cfg.url, "http://127.0.0.1:9000/v1")
@@ -23,7 +23,7 @@ class TestConfig(unittest.TestCase):
 
     def test_env_beats_file(self):
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "muse.toml"
+            p = Path(d) / "vlm-agents.toml"
             p.write_text('[server]\nurl = "http://127.0.0.1:9000/v1"\n', encoding="utf-8")
             cfg = load_config(p, {"RADIANCE_URL": "http://127.0.0.1:8000/v1"})
             self.assertEqual(cfg.url, "http://127.0.0.1:8000/v1")

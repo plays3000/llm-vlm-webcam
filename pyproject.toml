@@ -1,7 +1,7 @@
 [project]
-name = "muse"
+name = "vlm-agents"
 version = "0.1.0"
-description = "Muse harness agent (Python mirror of OpenCode layout)"
+description = "vlm-agents harness agent (Python mirror of OpenCode layout)"
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.27,<1", "Pillow>=10", "prompt-toolkit>=3.0.43,<4"]
 
@@ -10,19 +10,19 @@ package = false
 
 [tool.uv.workspace]
 members = [
-    "packages/muse-schema",
-    "packages/muse-protocol",
-    "packages/muse-core",
-    "packages/muse-cli",
-    "packages/muse-server",
-    "packages/muse-sdk",
-    "packages/muse-plugin",
+    "packages/vlm-agents-schema",
+    "packages/vlm-agents-protocol",
+    "packages/vlm-agents-core",
+    "packages/vlm-agents-cli",
+    "packages/vlm-agents-server",
+    "packages/vlm-agents-sdk",
+    "packages/vlm-agents-plugin",
 ]
 
 [tool.uv.sources]
-muse-schema = { workspace = true }
-muse-protocol = { workspace = true }
-muse-core = { workspace = true }
+vlm-agents-schema = { workspace = true }
+vlm-agents-protocol = { workspace = true }
+vlm-agents-core = { workspace = true }
 muse-cli = { workspace = true }
 muse-server = { workspace = true }
 muse-sdk = { workspace = true }

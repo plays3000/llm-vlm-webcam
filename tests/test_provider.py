@@ -1,6 +1,6 @@
 import unittest
 
-from muse_core.provider import normalize_endpoint
+from vlm_agents_core.provider import normalize_endpoint
 
 
 class TestNormalizeEndpoint(unittest.TestCase):

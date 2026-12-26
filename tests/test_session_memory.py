@@ -2,9 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from muse_core.memory import EventLedger
-from muse_core.session import SessionStore
-from muse_schema import EventRecord
+from vlm_agents_core.memory import EventLedger
+from vlm_agents_core.session import SessionStore
+from vlm_agents_schema import EventRecord
 
 
 class TestSessionStore(unittest.TestCase):

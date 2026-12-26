@@ -1,8 +1,8 @@
 import asyncio
 import unittest
 
-from muse_core.permission import PermissionGate
-from muse_core.tool import ToolRegistry, run_tool_loop
+from vlm_agents_core.permission import PermissionGate
+from vlm_agents_core.tool import ToolRegistry, run_tool_loop
 
 
 class TestRegistry(unittest.TestCase):

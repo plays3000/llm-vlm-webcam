@@ -4,14 +4,14 @@ requires-python = ">=3.11"
 
 [manifest]
 members = [
-    "muse",
-    "muse-cli",
-    "muse-core",
-    "muse-plugin",
-    "muse-protocol",
-    "muse-schema",
-    "muse-sdk",
-    "muse-server",
+    "vlm-agents",
+    "vlm-agents-cli",
+    "vlm-agents-core",
+    "vlm-agents-plugin",
+    "vlm-agents-protocol",
+    "vlm-agents-schema",
+    "vlm-agents-sdk",
+    "vlm-agents-server",
 ]
 
 [[package]]
@@ -80,118 +80,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f4/93/83426e4c44739bb1a111a50d9bbb4a6153da9626b0a662a5abf646d95a02/idna-3.22.tar.gz", hash = "sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed", size = 227462, upload-time = "2026-12-10T23:00:32.737Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl", hash = "sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4", size = 70668, upload-time = "2026-12-10T23:00:31.536Z" },
-]
-
-[[package]]
-name = "muse"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "httpx" },
-    { name = "pillow" },
-    { name = "prompt-toolkit" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "pillow", specifier = ">=10" },
-    { name = "prompt-toolkit", specifier = ">=3.0.43,<4" },
-]
-
-[[package]]
-name = "muse-cli"
-version = "0.1.0"
-source = { editable = "packages/muse-cli" }
-dependencies = [
-    { name = "httpx" },
-    { name = "muse-core" },
-    { name = "muse-protocol" },
-    { name = "muse-schema" },
-    { name = "pillow" },
-    { name = "prompt-toolkit" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "muse-core", editable = "packages/muse-core" },
-    { name = "muse-protocol", editable = "packages/muse-protocol" },
-    { name = "muse-schema", editable = "packages/muse-schema" },
-    { name = "pillow", specifier = ">=10" },
-    { name = "prompt-toolkit", specifier = ">=3.0.43,<4" },
-]
-
-[[package]]
-name = "muse-core"
-version = "0.1.0"
-source = { editable = "packages/muse-core" }
-dependencies = [
-    { name = "httpx" },
-    { name = "muse-protocol" },
-    { name = "muse-schema" },
-    { name = "pillow" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "muse-protocol", editable = "packages/muse-protocol" },
-    { name = "muse-schema", editable = "packages/muse-schema" },
-    { name = "pillow", specifier = ">=10" },
-]
-
-[[package]]
-name = "muse-plugin"
-version = "0.1.0"
-source = { editable = "packages/muse-plugin" }
-dependencies = [
-    { name = "muse-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "muse-core", editable = "packages/muse-core" }]
-
-[[package]]
-name = "muse-protocol"
-version = "0.1.0"
-source = { editable = "packages/muse-protocol" }
-dependencies = [
-    { name = "muse-schema" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "muse-schema", editable = "packages/muse-schema" }]
-
-[[package]]
-name = "muse-schema"
-version = "0.1.0"
-source = { editable = "packages/muse-schema" }
-
-[[package]]
-name = "muse-sdk"
-version = "0.1.0"
-source = { editable = "packages/muse-sdk" }
-dependencies = [
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "httpx", specifier = ">=0.27,<1" }]
-
-[[package]]
-name = "muse-server"
-version = "0.1.0"
-source = { editable = "packages/muse-server" }
-dependencies = [
-    { name = "muse-core" },
-    { name = "muse-schema" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "muse-core", editable = "packages/muse-core" },
-    { name = "muse-schema", editable = "packages/muse-schema" },
 ]
 
 [[package]]
@@ -303,6 +191,118 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/f6/cc/6253133b5bb138fc3306cebfbda2c520f545d36b5be2c7255cc528bb45d6/typing_extensions-4.16.0.tar.gz", hash = "sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5", size = 113555, upload-time = "2026-07-02T08:40:05.92Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl", hash = "sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8", size = 45571, upload-time = "2026-07-02T08:40:04.659Z" },
+]
+
+[[package]]
+name = "vlm-agents"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "httpx" },
+    { name = "pillow" },
+    { name = "prompt-toolkit" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "prompt-toolkit", specifier = ">=3.0.43,<4" },
+]
+
+[[package]]
+name = "vlm-agents-cli"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-cli" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pillow" },
+    { name = "prompt-toolkit" },
+    { name = "vlm-agents-core" },
+    { name = "vlm-agents-protocol" },
+    { name = "vlm-agents-schema" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "prompt-toolkit", specifier = ">=3.0.43,<4" },
+    { name = "vlm-agents-core", editable = "packages/vlm-agents-core" },
+    { name = "vlm-agents-protocol", editable = "packages/vlm-agents-protocol" },
+    { name = "vlm-agents-schema", editable = "packages/vlm-agents-schema" },
+]
+
+[[package]]
+name = "vlm-agents-core"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-core" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pillow" },
+    { name = "vlm-agents-protocol" },
+    { name = "vlm-agents-schema" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27,<1" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "vlm-agents-protocol", editable = "packages/vlm-agents-protocol" },
+    { name = "vlm-agents-schema", editable = "packages/vlm-agents-schema" },
+]
+
+[[package]]
+name = "vlm-agents-plugin"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-plugin" }
+dependencies = [
+    { name = "vlm-agents-core" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "vlm-agents-core", editable = "packages/vlm-agents-core" }]
+
+[[package]]
+name = "vlm-agents-protocol"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-protocol" }
+dependencies = [
+    { name = "vlm-agents-schema" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "vlm-agents-schema", editable = "packages/vlm-agents-schema" }]
+
+[[package]]
+name = "vlm-agents-schema"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-schema" }
+
+[[package]]
+name = "vlm-agents-sdk"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-sdk" }
+dependencies = [
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "httpx", specifier = ">=0.27,<1" }]
+
+[[package]]
+name = "vlm-agents-server"
+version = "0.1.0"
+source = { editable = "packages/vlm-agents-server" }
+dependencies = [
+    { name = "vlm-agents-core" },
+    { name = "vlm-agents-schema" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "vlm-agents-core", editable = "packages/vlm-agents-core" },
+    { name = "vlm-agents-schema", editable = "packages/vlm-agents-schema" },
 ]
 
 [[package]]

@@ -2,10 +2,10 @@ import asyncio
 import unittest
 from datetime import datetime, timezone
 
-from muse_core.lamp_watch import LampWatcher
-from muse_core.memory import EventLedger
-from muse_protocol import LampAskResult, LampStats
-from muse_schema import Verdict, WatchRule
+from vlm_agents_core.lamp_watch import LampWatcher
+from vlm_agents_core.memory import EventLedger
+from vlm_agents_protocol import LampAskResult, LampStats
+from vlm_agents_schema import Verdict, WatchRule
 
 
 class FakeProvider:

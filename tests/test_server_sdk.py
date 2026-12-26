@@ -3,10 +3,10 @@ import unittest
 
 import httpx
 
-from muse_core.memory import EventLedger
-from muse_server.handlers import ApiHandlers
-from muse_sdk import MuseClient
-from muse_schema import WatchRule
+from vlm_agents_core.memory import EventLedger
+from vlm_agents_server.handlers import ApiHandlers
+from vlm_agents_sdk import MuseClient
+from vlm_agents_schema import WatchRule
 
 
 class TestHandlers(unittest.TestCase):

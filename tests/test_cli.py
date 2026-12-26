@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from musecli.app import App
-from muse_core.memory import EventLedger
-from muse_core.session import SessionStore
-from muse_protocol import LampAskResult, LampStats
+from vlm_agents_cli.app import App
+from vlm_agents_core.memory import EventLedger
+from vlm_agents_core.session import SessionStore
+from vlm_agents_protocol import LampAskResult, LampStats
 
 
 class FakeProvider:
@@ -50,7 +50,7 @@ class TestApp(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_connect_selects_muse_model(self):
+    def test_connect_selects_glimmer_model(self):
         asyncio.run(self.app.command("/connect http://127.0.0.1:8000/v1"))
         self.assertEqual(self.provider.model, "muse-glimmer-1.5-30b-pi-agent")
 

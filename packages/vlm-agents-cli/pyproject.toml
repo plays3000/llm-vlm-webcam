@@ -1,0 +1,19 @@
+[project]
+name = "vlm-agents-cli"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27,<1", "Pillow>=10", "prompt-toolkit>=3.0.43,<4", "vlm-agents-core", "vlm-agents-schema", "vlm-agents-protocol"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+vlm-agents-core = { workspace = true }
+vlm-agents-schema = { workspace = true }
+vlm-agents-protocol = { workspace = true }
+[project.scripts]
+vlm-agents = "vlm_agents_cli.tui:run"

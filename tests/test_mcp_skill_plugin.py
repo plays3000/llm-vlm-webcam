@@ -2,11 +2,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from muse_core.mcp import MCPServer
-from muse_core.memory import EventLedger
-from muse_core.plugin import HookRegistry
-from muse_core.skill import load_skill
-from muse_schema import EventRecord
+from vlm_agents_core.mcp import MCPServer
+from vlm_agents_core.memory import EventLedger
+from vlm_agents_core.plugin import HookRegistry
+from vlm_agents_core.skill import load_skill
+from vlm_agents_schema import EventRecord
 
 
 class TestMCP(unittest.TestCase):

@@ -1,8 +1,8 @@
 import unittest
 
-from muse_core.snapshot import FrameBuffer, motion_diff
-from muse_core.watch import WatchStateMachine
-from muse_schema import Verdict, WatchRule
+from vlm_agents_core.snapshot import FrameBuffer, motion_diff
+from vlm_agents_core.watch import WatchStateMachine
+from vlm_agents_schema import Verdict, WatchRule
 
 
 class TestFrameBuffer(unittest.TestCase):

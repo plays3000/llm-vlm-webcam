@@ -1,6 +1,6 @@
 import unittest
 
-from muse_schema import EventRecord, Verdict, WatchRule
+from vlm_agents_schema import EventRecord, Verdict, WatchRule
 
 
 class TestWatchRule(unittest.TestCase):
