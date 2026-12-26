@@ -5,6 +5,9 @@ description = "Muse harness agent (Python mirror of OpenCode layout)"
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.27,<1", "Pillow>=10", "prompt-toolkit>=3.0.43,<4"]
 
+[tool.uv]
+package = false
+
 [tool.uv.workspace]
 members = [
     "packages/muse-schema",
