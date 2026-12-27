@@ -109,9 +109,9 @@ async def _run_watch_cli(argv: list[str]) -> int:
     parser.add_argument("--severity", default="info")
     parser.add_argument("--json", action="store_true")
     try:
-        args = parser.parse_args(argv[2:])
-    except SystemExit:
-        return 2
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return exc.code if isinstance(exc.code, int) else 2
     try:
         rule = WatchRule(prompt=args.prompt, interval_sec=args.interval,
                          confirm=args.confirm, cooldown_sec=args.cooldown,
@@ -122,8 +122,7 @@ async def _run_watch_cli(argv: list[str]) -> int:
     cfg = load_config(None)
     home = cfg.home
     home.mkdir(parents=True, exist_ok=True)
-    run_id = secrets.token_hex(8)
-    session_id = secrets.token_hex(16)
+    run_id = "run-" + secrets.token_hex(8)
 
     def emit(obj: dict) -> None:
         if args.json:
@@ -136,13 +135,23 @@ async def _run_watch_cli(argv: list[str]) -> int:
         app.reasoning_effort = cfg.reasoning_effort
         app.config = cfg
         app.camera = cfg.camera
+        app.on_event = lambda record: emit({
+            "v": 1, "type": "event.recorded",
+            "at": datetime.now(timezone.utc).isoformat(),
+            "run_id": run_id, "session_id": app.session_id,
+            "event_id": record.id, "label": record.label,
+            "reason": record.reason, "severity": record.severity,
+            "source": record.source})
         try:
             await provider.connect(cfg.url, model=cfg.model)
-            app.rule = rule.prompt
-            app.watch_rule = rule
+            app.set_rule(rule.prompt, interval_sec=rule.interval_sec,
+                         confirm=rule.confirm, cooldown_sec=rule.cooldown_sec,
+                         severity=rule.severity)
             emit({"v": 1, "type": "watch.started", "at": datetime.now(timezone.utc).isoformat(),
-                  "run_id": run_id, "session_id": session_id})
-            await app._watch_ffmpeg(app.camera or os.getenv("VLM_AGENTS_CAMERA", ""))
+                  "run_id": run_id, "session_id": app.session_id})
+            await app.start_watch()
+            if app.job is not None:
+                await app.job
         except KeyboardInterrupt:
             return 130
         except Exception as exc:  # noqa: BLE001 - operational error
@@ -151,7 +160,7 @@ async def _run_watch_cli(argv: list[str]) -> int:
         finally:
             await app.stop()
         emit({"v": 1, "type": "watch.stopped", "at": datetime.now(timezone.utc).isoformat(),
-              "run_id": run_id, "session_id": session_id})
+              "run_id": run_id, "session_id": app.session_id})
         return 0
 
 
@@ -167,10 +176,10 @@ def _run_mcp(argv: list[str] | None = None) -> None:
     group.add_argument("--all-sessions", action="store_true",
                        help="explicitly read the whole ledger (local user only)")
     try:
-        args = parser.parse_args(list(argv or sys.argv[1:]))
+        args = parser.parse_args(list(argv) if argv is not None else sys.argv[2:])
     except SystemExit as exc:
-        raise SystemExit(exc.code or 2) from exc
-    if args.session and not re.fullmatch(r"[0-9a-f]{32}", args.session):
+        raise SystemExit(exc.code if isinstance(exc.code, int) else 2) from exc
+    if not re.fullmatch(r"[0-9a-f]{32}", args.session or ""):
         raise SystemExit("오류: --session은 소문자 16진수 32자여야 합니다.")
     cfg = load_config(None)
     cfg.home.mkdir(parents=True, exist_ok=True)
@@ -184,12 +193,12 @@ def run() -> None:
         print(HELP)
         return
     if action == "mcp":
-        _run_mcp(sys.argv[1:])
+        _run_mcp(sys.argv[2:])
         return
     if action == "doctor":
         raise SystemExit(aio.run(_run_doctor_cli()))
     if action == "watch":
-        raise SystemExit(aio.run(_run_watch_cli(sys.argv)))
+        raise SystemExit(aio.run(_run_watch_cli(sys.argv[2:])))
     if not sys.stdout.isatty():
         try:
             aio.run(_legacy_main())

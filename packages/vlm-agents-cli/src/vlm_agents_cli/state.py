@@ -22,9 +22,9 @@ def format_header(provider, *, watch_state: str, stats=None) -> str:
     return "  |  ".join(parts)
 
 
-def format_event_rows(ledger: EventLedger, limit: int = 20) -> list[list[str]]:
+def format_event_rows(ledger: EventLedger, session_id: str, limit: int = 20) -> list[list[str]]:
     rows = []
-    for r in ledger.query()[-limit:]:
+    for r in ledger.query(session_id=session_id, limit=limit):
         rows.append([r.detected_at[11:19], r.label, r.severity, r.reason[:40]])
     return rows
 

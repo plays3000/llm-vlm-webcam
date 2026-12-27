@@ -58,6 +58,7 @@ class App:
         self.job = None
         self.watcher = None
         self.state = "중지"
+        self.on_event = None
         self.reasoning_effort = "low"
         self.watch_rule: WatchRule | None = None
 
@@ -114,8 +115,8 @@ class App:
         elif cmd == "/status":
             self._notice(clean_text(f"{self.provider.url}  {self.provider.model} | 감시 {self.state} | 조건 {self.rule or '없음'}"))
         elif cmd == "/events":
-            rows = self.ledger.query()
-            self._notice("\n".join(f"[{r.detected_at}] {r.label} · {r.reason}" for r in rows[-10:]) or "최근 알림 없음")
+            rows = self.ledger.query(session_id=self.session_id, limit=10)
+            self._notice("\n".join(f"[{r.detected_at}] {r.label} · {r.reason}" for r in rows) or "최근 알림 없음")
         elif cmd == "/stop":
             await self.stop()
             self._notice("감시 중지")
@@ -362,24 +363,29 @@ class App:
                 await proc.communicate()
             await aio.sleep(3)
 
-    async def run_watch(self, frame_iter: AsyncIterator[str], *, interval_sec: int = 5,
-                        confirm: int = 2) -> None:
-        """LAMP path: push frames, check periodically. Used by tests with fake iterators."""
-        base = self.watch_rule or WatchRule(prompt=self.rule)
-        rule = WatchRule(prompt=base.prompt, interval_sec=base.interval_sec,
-                         confirm=confirm, cooldown_sec=base.cooldown_sec,
-                         severity=base.severity, enabled=base.enabled)
+    async def run_watch(self, frame_iter: AsyncIterator[str]) -> None:
+        """LAMP path: push frames, check periodically using the stored rule as-is."""
+        if self.watch_rule is None:
+            raise ValueError("먼저 /rule 또는 /detect로 감시 규칙을 설정하세요.")
+        if not self.watch_rule.enabled:
+            raise ValueError("비활성화된 규칙은 시작할 수 없습니다.")
+        rule = self.watch_rule
         self.watcher = LampWatcher(self.provider, self.ledger, rule,
                                    owner_session_id=self.session_id)
-        last_check = 0.0
+        last_check: float | None = None
         async for jpeg in frame_iter:
             await self.watcher.push_frame(jpeg)
             now = time.monotonic()
-            if now - last_check >= interval_sec:
-                last_check = now
-                self.state = "분석 중"
-                if await self.watcher.check(now=time.time()):
-                    self.out("\a감지 · " + self.rule)
+            if last_check is not None and now - last_check < rule.interval_sec:
+                continue
+            last_check = now
+            self.state = "분석 중"
+            if await self.watcher.check(now=time.time()):
+                self.out("\a감지 · " + rule.prompt)
+                if self.on_event is not None:
+                    rows = self.ledger.query(session_id=self.session_id, limit=1)
+                    if rows:
+                        self.on_event(rows[-1])
 
     async def _watch_chat_fallback(self, frame_iter: AsyncIterator[str]) -> None:
         """Legacy chat fallback: 4 sampled frames per check, verdict JSON."""
@@ -395,7 +401,7 @@ class App:
             buf.append((time.monotonic(), {"type": "image_url",
                                            "image_url": {"url": "data:image/jpeg;base64," + jpeg}}, 0.0))
             now = time.monotonic()
-            if now - last_check < 3 or len(buf) < 7:
+            if now - last_check < base.interval_sec or len(buf) < 7:
                 continue
             last_check = now
             recent = buf.recent(7)

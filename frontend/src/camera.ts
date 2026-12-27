@@ -32,7 +32,12 @@ export async function api(
     signal,
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url: auth.url, key: auth.key, op, ...fields }),
+    body: JSON.stringify({
+      url: auth.url,
+      ...(auth.key ? { key: auth.key } : {}),
+      op,
+      ...fields,
+    }),
   });
   const result: Reply = await response.json();
   if (!response.ok || result.error)
@@ -198,7 +203,7 @@ export class Camera {
       const result = await api(c, "frame", {
         session,
         jpeg: snapshot(this.video),
-      });
+      }, this.controller.signal);
       this.lastFrameOk = true;
       if (!this.stopped) this.onFrame(result.stats);
       if (this.watchRule && this.watchMachine && performance.now() >= this.nextCheckAt) {
@@ -217,14 +222,14 @@ export class Camera {
       const result = await api(this.connection, "check", {
         session: this.session,
         prompt: rule.prompt,
-      });
+      }, this.controller.signal);
       if (this.stopped || generation !== this.generation) return; // stale: discard
-      const verdict = result.verdict
-        ? { state: result.verdict.state as WatchState, summary: result.verdict.summary }
-        : parseVerdict(result.answer ?? "");
-      if (!verdict) return;
-      if (machine.observe(verdict.state, performance.now())) {
-        this.onWatchEvent?.(makeEvent(rule, verdict.summary,
+      if (result.invalid || !result.verdict) {
+        machine.observe("unknown", performance.now());
+        return;
+      }
+      if (machine.observe(result.verdict.state as WatchState, performance.now())) {
+        this.onWatchEvent?.(makeEvent(rule, result.verdict.summary,
           new Date().toISOString(), Date.now()));
       }
     } catch {

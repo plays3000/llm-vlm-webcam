@@ -19,11 +19,11 @@ class CommandPalette(ModalScreen):
         yield ListView(*[ListItem(Static(f"{cmd}  ·  {desc}"), id=f"cmd-{i}")
                          for i, (cmd, desc) in enumerate(COMMANDS)], id="palette-list")
 
-    def on_input_changed(self, event: Input.Changed) -> None:
+    async def on_input_changed(self, event: Input.Changed) -> None:
         view = self.query_one("#palette-list", ListView)
-        view.clear()
+        await view.clear()
         for i, spec in enumerate(matching_commands(event.value)):
-            view.append(ListItem(Static(f"{spec.usage}  ·  {spec.summary}"), id=f"cmd-{i}"))
+            await view.append(ListItem(Static(f"{spec.usage}  ·  {spec.summary}"), id=f"cmd-{i}"))
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value.strip() or None)

@@ -68,7 +68,8 @@ class TestApp(unittest.TestCase):
             yield "eA=="
             yield "eQ=="
 
-        asyncio.run(self.app.run_watch(frames(), interval_sec=0, confirm=1))
+        self.app.set_rule("사람이 들어왔는가", interval_sec=3, confirm=1)
+        asyncio.run(self.app.run_watch(frames()))
         rows = self.app.ledger.query()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].source, "lamp")

@@ -107,7 +107,7 @@ class VlmAgentsApp(TextualApp):
         except Exception:  # noqa: BLE001 - shutting down
             return
         bar.advance(model=self.agent.provider.model, watch_state=self.agent.state,
-                    event_count=len(self.agent.ledger.query()),
+                    event_count=self.agent.ledger.count(self.agent.session_id),
                     reasoning_effort=getattr(self.agent, "reasoning_effort", "low"))
 
     def _refresh(self) -> None:
@@ -120,7 +120,7 @@ class VlmAgentsApp(TextualApp):
         stats = getattr(getattr(self.agent, "watcher", None), "last_stats", None)
         self.query_one("#status-header", Static).update(
             format_header(self.agent.provider, watch_state=self.agent.state, stats=stats))
-        self.query_one(EventPanel).refresh_from(self.agent.ledger)
+        self.query_one(EventPanel).refresh_from(self.agent.ledger, self.agent.session_id)
         self.query_one(WatchPanel).refresh_from(rule=self.agent.rule, state=self.agent.state)
         self.query_one(SessionPanel).refresh_from(self.agent.sessions, current=self.agent.session_id)
 

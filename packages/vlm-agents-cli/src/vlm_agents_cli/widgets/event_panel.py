@@ -13,9 +13,9 @@ class EventPanel(DataTable):
     def on_mount(self) -> None:
         self.add_columns("시각", "이벤트", "심각도", "근거")
 
-    def refresh_from(self, ledger) -> None:
+    def refresh_from(self, ledger, session_id: str) -> None:
         self.clear()
-        for row in format_event_rows(ledger):
+        for row in format_event_rows(ledger, session_id):
             self.add_row(*row)
 
 

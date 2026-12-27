@@ -44,7 +44,7 @@ class TestFormatEventRows(unittest.TestCase):
             ledger.record(EventRecord(session_id="a" * 32, label="사람 출현",
                                       severity="warning", reason="근거",
                                       detected_at="2026-12-26T10:02:00+09:00"))
-            rows = format_event_rows(ledger)
+            rows = format_event_rows(ledger, "a" * 32)
             self.assertEqual(rows[0][0], "10:02:00")
             self.assertEqual(rows[0][1], "사람 출현")
             self.assertEqual(rows[0][2], "warning")

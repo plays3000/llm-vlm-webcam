@@ -115,6 +115,8 @@ function App() {
     const current = camera.current;
     if (!current) return;
     camera.current = null;
+    setWatching(false);
+    setEvents([]);
     setPhase("closing");
     setPending(false);
     setStatus("카메라를 껐습니다.");
