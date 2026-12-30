@@ -38,8 +38,9 @@ class LampWatcher:
             LampFrameRequest(session=self.session, jpeg=jpeg_b64))
         return self.last_stats
 
-    async def check(self, *, now: float | None = None) -> bool:
-        now = time.time() if now is None else now
+    async def check(self, *, monotonic_now: float | None = None) -> bool:
+        monotonic_now = time.monotonic() if monotonic_now is None else monotonic_now
+        wall_now = time.time()
         result = await self.provider.lamp_ask(LampAskRequest(
             session=self.session,
             question=_PROMPT_PREFIX + self.rule.prompt,
@@ -50,8 +51,8 @@ class LampWatcher:
             self.invalid_count += 1
             verdict = Verdict("unknown", "판정 형식 오류")
         record = process_verdict(
-            self.machine, verdict, monotonic_now=now,
-            detected_at=datetime.fromtimestamp(now, tz=timezone.utc).isoformat(),
+            self.machine, verdict, monotonic_now=monotonic_now,
+            detected_at=datetime.fromtimestamp(wall_now, tz=timezone.utc).isoformat(),
             session_id=self.owner_session_id, source="lamp", ledger=self.ledger)
         return record is not None
 

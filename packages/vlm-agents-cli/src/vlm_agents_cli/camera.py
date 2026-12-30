@@ -15,15 +15,30 @@ def classify_source(src: str) -> str:
         return "rtsp"
     if src.startswith("/dev/video"):
         return "device"
-    if src and Path(src).is_file():
+    if src:
         return "file"
     return "unknown"
 
 
 def build_ffmpeg_args(src: str) -> list[str]:
-    live = classify_source(src) == "rtsp"
-    opts = ["-rtsp_transport", "tcp"] if live else ["-re"]
-    return ["ffmpeg", "-nostdin", "-loglevel", "error", *opts, "-i", src,
+    kind = classify_source(src)
+    if kind == "rtsp":
+        opts = ["-rtsp_transport", "tcp"]
+        fmt = []
+    elif kind == "device":
+        # V4L2 device: require explicit format, no -re
+        # Validate device node
+        p = Path(src)
+        if not p.is_char_device() or not os.access(p, os.R_OK):
+            raise ValueError(f"V4L2 장치에 접근할 수 없습니다: {src}")
+        opts = []
+        fmt = ["-f", "v4l2"]
+    elif kind == "file":
+        opts = ["-re"]
+        fmt = []
+    else:
+        raise ValueError(f"지원하지 않는 카메라 소스: {src}")
+    return ["ffmpeg", "-nostdin", "-loglevel", "error", *opts, *fmt, "-i", src,
             "-an", "-vf", FILTER, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
 
 
@@ -31,7 +46,7 @@ def list_devices() -> list[str]:
     """Linux V4L2 devices with read permission; empty on other platforms."""
     if os.name != "posix" or not Path("/dev").is_dir():
         return []
-    return sorted(str(p) for p in Path("/dev").glob("video*")
+    return sorted(str(p) for p in Path("/dev").glob("video[0-9]*")
                   if p.is_char_device() and os.access(p, os.R_OK))
 
 

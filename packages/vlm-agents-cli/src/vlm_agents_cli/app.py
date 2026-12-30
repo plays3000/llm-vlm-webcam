@@ -381,7 +381,7 @@ class App:
                 continue
             last_check = now
             self.state = "분석 중"
-            if await self.watcher.check(now=time.time()):
+            if await self.watcher.check(monotonic_now=now):
                 self.out("\a감지 · " + rule.prompt)
                 if self.on_event is not None:
                     rows = self.ledger.query(session_id=self.session_id, limit=1)

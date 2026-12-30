@@ -35,7 +35,7 @@ class TestOwnerSession(unittest.TestCase):
             w = LampWatcher(provider, ledger, WatchRule(prompt="사람", confirm=1),
                             owner_session_id=owner)
             asyncio.run(w.push_frame("eA=="))
-            self.assertTrue(asyncio.run(w.check(now=1000.0)))
+            self.assertTrue(asyncio.run(w.check(monotonic_now=1000.0)))
             # transport id is used for frame/ask/end only
             self.assertEqual(provider.frames[0].session, w.session)
             self.assertNotEqual(w.session, owner)
