@@ -27,6 +27,7 @@ class PermissionGate:
         if not write:
             return True
         try:
-            return bool(await prompt(f"{name} 도구를 실행할까요? (y/N) "))
+            result = await prompt(f"{name} 도구를 실행할까요? (y/N) ")
+            return result is True
         except Exception:  # noqa: BLE001 - no approval UI / cancelled -> deny
             return False

@@ -10,6 +10,7 @@ from textual.widgets import Button, Static
 
 class ShellPermissionDialog(ModalScreen):
     BINDINGS = [Binding("escape", "deny", "거부")]
+    AUTO_FOCUS = "#deny"
 
     def __init__(self, command: str, cwd: str, mode: str = "전경") -> None:
         super().__init__()
