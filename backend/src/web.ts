@@ -167,7 +167,7 @@ app.post(
           {
             method: body ? "POST" : "GET",
             headers: {
-              Authorization: "Bearer " + key,
+              ...(key ? { Authorization: "Bearer " + key } : {}),
               "Content-Type": "application/json",
             },
             signal:

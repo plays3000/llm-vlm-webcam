@@ -70,6 +70,7 @@ export class Camera {
   private session = crypto.randomUUID().replaceAll("-", "");
   private stopped = false;
   private controller = new AbortController();
+  private watchController = new AbortController();
   private timer?: number;
   private running?: Promise<void>;
   private pending = "";
@@ -91,6 +92,8 @@ export class Camera {
 
   setWatch(rule: WatchRule | null, onEvent: (event: WebEvent) => void) {
     this.generation++;
+    this.watchController.abort();
+    this.watchController = new AbortController();
     this.watchRule = rule;
     this.watchMachine = rule ? new WatchMachine(rule) : null;
     this.nextCheckAt = performance.now() + (rule?.intervalSec ?? 5) * 1000;
@@ -222,7 +225,7 @@ export class Camera {
       const result = await api(this.connection, "check", {
         session: this.session,
         prompt: rule.prompt,
-      }, this.controller.signal);
+      }, this.watchController.signal);
       if (this.stopped || generation !== this.generation) return; // stale: discard
       if (result.invalid || !result.verdict) {
         machine.observe("unknown", performance.now());
@@ -241,6 +244,7 @@ export class Camera {
     this.stopped = true;
     this.generation++;
     this.controller.abort();
+    this.watchController.abort();
     clearTimeout(this.timer);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.video.srcObject = null;

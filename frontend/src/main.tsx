@@ -134,6 +134,8 @@ function App() {
     setStats(undefined);
     setError("");
     setStatus("카메라 권한을 확인하고 있습니다.");
+    setWatching(false);
+    setEvents([]);
     let first = true;
     const current = new Camera(
       video.current!,
