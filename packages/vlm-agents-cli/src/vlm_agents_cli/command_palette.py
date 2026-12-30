@@ -16,22 +16,40 @@ class CommandPalette(ModalScreen):
 
     def compose(self) -> ComposeResult:
         yield Input(id="palette-input", placeholder="명령 검색…")
-        yield ListView(*[ListItem(Static(f"{cmd}  ·  {desc}"), id=f"cmd-{i}")
-                         for i, (cmd, desc) in enumerate(COMMANDS)], id="palette-list")
+        yield ListView(id="palette-list")
+
+    async def on_mount(self) -> None:
+        view = self.query_one("#palette-list", ListView)
+        for i, spec in enumerate(matching_commands("")):
+            item = ListItem(Static(f"{spec.usage}  ·  {spec.summary}"), id=f"cmd-{i}")
+            item._spec = spec
+            await view.append(item)
 
     async def on_input_changed(self, event: Input.Changed) -> None:
         view = self.query_one("#palette-list", ListView)
-        await view.clear()
-        for i, spec in enumerate(matching_commands(event.value)):
-            await view.append(ListItem(Static(f"{spec.usage}  ·  {spec.summary}"), id=f"cmd-{i}"))
+        filtered = matching_commands(event.value)
+        # Remove excess items first (from end) to reuse IDs
+        while len(view.children) > len(filtered):
+            await view.pop()
+        # Update visible items in place
+        for i, spec in enumerate(filtered):
+            item = view.children[i]
+            static = item.query_one(Static)
+            static.update(f"{spec.usage}  ·  {spec.summary}")
+            item._spec = spec
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value.strip() or None)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
-        index = self.query_one("#palette-list", ListView).index
-        visible = matching_commands(self.query_one("#palette-input", Input).value)
-        self.dismiss(visible[index].name if index is not None and index < len(visible) else None)
+        view = self.query_one("#palette-list", ListView)
+        index = view.index
+        if index is not None and index < len(view.children):
+            item = view.children[index]
+            spec = getattr(item, "_spec", None)
+            self.dismiss(spec.name if spec else None)
+        else:
+            self.dismiss(None)
 
     def action_dismiss(self) -> None:
         self.dismiss(None)
