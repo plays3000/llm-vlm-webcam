@@ -85,8 +85,10 @@ vlm-agents                 # 전체 화면 TUI (TTY) / REPL (비TTY)
 vlm-agents --help          # 도움말
 vlm-agents doctor          # 로컬 연결 진단 (영상 전송 없음)
 vlm-agents watch --prompt "현관 안쪽에 사람이 보인다" --json
-vlm-agents mcp --session <32자리 세션>   # 읽기 전용 MCP (stdio)
+vlm-agents mcp --session abcd1234efgh5678ijkl9012mnop3456   # 읽기 전용 MCP (stdio)
 ```
+
+CLI는 `vlm-agents-cli` wheel에 번들된 `theme.tcss`를 사용해 Textual UI 테마를 제공합니다. 배포 wheel은 CSS 파일을 포함합니다.
 
 포트: 8000 모델 서버, 8765/8766 웹 프록시, 8767 별도 등록 API. 통합 서버와 구형 `npm run api`를 함께 켜지 않는다.
 데이터는 `~/.local/share/vlm-agents` 아래 SQLite에만 저장한다 (타임스탬프와 텍스트만).
