@@ -202,7 +202,7 @@ class VlmAgentsApp(TextualApp):
                 self.push_screen(SessionDialog(self.agent.sessions.list(), self.agent.session_id),
                                  self._apply_session)
             elif command == "/mcp":
-                self.push_screen(McpDialog())
+                self.push_screen(McpDialog(self.agent.session_id))
             elif command == "/help":
                 self.push_screen(HelpDialog())
             else:

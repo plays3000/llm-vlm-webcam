@@ -418,7 +418,7 @@ class App:
                 verdict = Verdict.parse(raw)
             except Exception as exc:  # noqa: BLE001 - watch must survive model errors
                 self.out("감시 ·", error_text(exc))
-                continue
+                verdict = Verdict(state="unknown", summary="판정 형식 오류")
             record = process_verdict(
                 machine, verdict, monotonic_now=time.monotonic(),
                 detected_at=datetime.now(timezone.utc).isoformat(),
