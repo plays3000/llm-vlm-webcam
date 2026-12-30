@@ -12,9 +12,10 @@ from vlm_agents_schema import EventRecord
 class TestMCP(unittest.TestCase):
     def _server(self):
         ledger = EventLedger(":memory:")
-        ledger.record(EventRecord(session_id="a" * 32, label="사람", severity="info",
+        sid = "a" * 32
+        ledger.record(EventRecord(session_id=sid, label="사람", severity="info",
                                   reason="근거", detected_at="2026-12-26T10:00:00+09:00"))
-        return MCPServer(ledger)
+        return MCPServer(ledger, session_id=sid)
 
     def test_tools_list(self):
         names = {t["name"] for t in self._server().handle("tools/list", {})["tools"]}

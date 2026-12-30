@@ -92,7 +92,7 @@ class App:
         lines.append(f"FFmpeg: {'있음' if shutil.which('ffmpeg') else '없음'}")
         lines.append(f"카메라: {getattr(self, 'camera', '') or '(미설정)'}")
         try:
-            self.ledger.query(limit=1)
+            self.ledger.query(session_id=self.session_id, limit=1)
             lines.append("이벤트 DB: 쓰기 가능")
         except Exception as exc:  # noqa: BLE001
             lines.append(f"이벤트 DB: 오류 ({type(exc).__name__})")

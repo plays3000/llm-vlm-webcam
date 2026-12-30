@@ -68,8 +68,6 @@ class VlmAgentsApp(TextualApp):
         self._apply_sidebar()
         self._welcome()
         self._refresh()
-        self.set_interval(0.5, self._refresh)
-        self.set_interval(0.1, self._tick_status)
         # DataTables are focusable by default; keep keyboard focus on the composer.
         self.query_one("#input").focus()
 

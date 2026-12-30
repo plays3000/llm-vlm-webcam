@@ -56,15 +56,14 @@ class EventLedger:
             last_seen_at=row["last_seen_at"], source=row["source"])
 
     def query(self, from_: str | None = None, to: str | None = None,
-              *, session_id: str | None = None, limit: int | None = None) -> list[EventRecord]:
+              *, session_id: str, limit: int | None = None) -> list[EventRecord]:
         sql = "SELECT * FROM events WHERE 1=1"
         args: list[str] = []
         if from_:
             sql += " AND detected_at >= ?"; args.append(from_)
         if to:
             sql += " AND detected_at <= ?"; args.append(to)
-        if session_id:
-            sql += " AND session_id = ?"; args.append(session_id)
+        sql += " AND session_id = ?"; args.append(session_id)
         sql += " ORDER BY detected_at DESC, id DESC"
         if limit is not None:
             sql += " LIMIT ?"; args.append(int(limit))
@@ -72,22 +71,18 @@ class EventLedger:
         rows.reverse()  # display order: oldest first
         return rows
 
-    def search(self, text: str, *, session_id: str | None = None,
+    def search(self, text: str, *, session_id: str,
                limit: int = 20) -> list[EventRecord]:
-        sql = "SELECT * FROM events WHERE (label LIKE ? OR reason LIKE ?)"
-        args: list = [f"%{text}%", f"%{text}%"]
-        if session_id:
-            sql += " AND session_id = ?"; args.append(session_id)
+        sql = "SELECT * FROM events WHERE (label LIKE ? OR reason LIKE ?) AND session_id = ?"
+        args: list = [f"%{text}%", f"%{text}%", session_id]
         sql += " ORDER BY detected_at DESC, id DESC LIMIT ?"
         args.append(int(limit))
         rows = [self._to_record(r) for r in self.db.execute(sql, args)]
         rows.reverse()
         return rows
 
-    def first_last(self, label: str, *, session_id: str | None = None) -> tuple[str | None, str | None, int]:
-        sql = "SELECT MIN(detected_at) AS f, MAX(detected_at) AS l, COUNT(*) AS c FROM events WHERE label = ?"
-        args: list = [label]
-        if session_id:
-            sql += " AND session_id = ?"; args.append(session_id)
+    def first_last(self, label: str, *, session_id: str) -> tuple[str | None, str | None, int]:
+        sql = "SELECT MIN(detected_at) AS f, MAX(detected_at) AS l, COUNT(*) AS c FROM events WHERE label = ? AND session_id = ?"
+        args: list = [label, session_id]
         row = self.db.execute(sql, args).fetchone()
         return row["f"], row["l"], int(row["c"] or 0)

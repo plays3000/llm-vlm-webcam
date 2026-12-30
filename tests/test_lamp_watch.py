@@ -45,7 +45,7 @@ class TestLampWatcher(unittest.TestCase):
         asyncio.run(w.push_frame("eA=="))
         self.assertFalse(asyncio.run(w.check(monotonic_now=1000.0)))
         self.assertTrue(asyncio.run(w.check(monotonic_now=1001.0)))
-        rows = ledger.query()
+        rows = ledger.query(session_id=w.owner_session_id)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].label, "사람이 들어왔는가")
         self.assertEqual(rows[0].source, "lamp")

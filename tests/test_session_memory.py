@@ -57,13 +57,13 @@ class TestEventLedger(unittest.TestCase):
     def test_record_and_query_by_time_range(self):
         self.ledger.record(self._ev("사람", "2026-12-26T10:00:00+09:00"))
         self.ledger.record(self._ev("차량", "2026-12-26T11:00:00+09:00"))
-        rows = self.ledger.query(from_="2026-12-26T10:30:00+09:00")
+        rows = self.ledger.query(from_="2026-12-26T10:30:00+09:00", session_id="a"*32)
         self.assertEqual([r.label for r in rows], ["차량"])
 
     def test_first_and_last_seen(self):
         self.ledger.record(self._ev("사람", "2026-12-26T10:00:00+09:00"))
         self.ledger.record(self._ev("사람", "2026-12-26T10:05:00+09:00"))
-        first, last, count = self.ledger.first_last("사람")
+        first, last, count = self.ledger.first_last("사람", session_id="a"*32)
         self.assertEqual(first, "2026-12-26T10:00:00+09:00")
         self.assertEqual(last, "2026-12-26T10:05:00+09:00")
         self.assertEqual(count, 2)
@@ -71,7 +71,7 @@ class TestEventLedger(unittest.TestCase):
     def test_search_by_label_text(self):
         self.ledger.record(self._ev("빨간 자동차", "2026-12-26T10:00:00+09:00"))
         self.ledger.record(self._ev("사람", "2026-12-26T10:01:00+09:00"))
-        self.assertEqual([r.label for r in self.ledger.search("자동차")], ["빨간 자동차"])
+        self.assertEqual([r.label for r in self.ledger.search("자동차", session_id="a"*32)], ["빨간 자동차"])
 
     def test_no_image_columns(self):
         cols = self.ledger.columns()
