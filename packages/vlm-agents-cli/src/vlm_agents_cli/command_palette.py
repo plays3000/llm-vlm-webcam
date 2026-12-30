@@ -31,12 +31,17 @@ class CommandPalette(ModalScreen):
         # Remove excess items first (from end) to reuse IDs
         while len(view.children) > len(filtered):
             await view.pop()
-        # Update visible items in place
+        # Update existing items and append new ones for growth
         for i, spec in enumerate(filtered):
-            item = view.children[i]
-            static = item.query_one(Static)
-            static.update(f"{spec.usage}  ·  {spec.summary}")
-            item._spec = spec
+            if i < len(view.children):
+                item = view.children[i]
+                static = item.query_one(Static)
+                static.update(f"{spec.usage}  ·  {spec.summary}")
+                item._spec = spec
+            else:
+                item = ListItem(Static(f"{spec.usage}  ·  {spec.summary}"), id=f"cmd-{i}")
+                item._spec = spec
+                await view.append(item)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         self.dismiss(event.value.strip() or None)
