@@ -25,7 +25,8 @@ class TestLifecycle(unittest.TestCase):
     def test_double_start_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             app = self._app(d)
-            app.set_rule("x")
+            from vlm_agents_schema import WatchRule
+            app.set_rule(WatchRule(prompt="x"))
             os.environ["VLM_AGENTS_CAMERA"] = "/tmp/nonexistent.mp4"
             async def run():
                 app.job = asyncio.create_task(asyncio.sleep(60))

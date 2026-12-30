@@ -130,8 +130,11 @@ async def _run_watch_cli(argv: list[str]) -> int:
 
     async with httpx.AsyncClient(timeout=240, trust_env=False) as http:
         provider = RadianceProvider(http, api_key=cfg.api_key)
+        # Human output goes to stderr in JSON mode to keep stdout clean
+        def stderr_out(*a, **k):
+            print(*a, file=sys.stderr, **k)
         app = App(provider, SessionStore(home / "sessions.db"),
-                  EventLedger(home / "events.db"), http=http)
+                  EventLedger(home / "events.db"), http=http, out=stderr_out)
         app.reasoning_effort = cfg.reasoning_effort
         app.config = cfg
         app.camera = cfg.camera
@@ -142,25 +145,29 @@ async def _run_watch_cli(argv: list[str]) -> int:
             "event_id": record.id, "label": record.label,
             "reason": record.reason, "severity": record.severity,
             "source": record.source})
+        started = False
         try:
             await provider.connect(cfg.url, model=cfg.model)
-            app.set_rule(rule.prompt, interval_sec=rule.interval_sec,
-                         confirm=rule.confirm, cooldown_sec=rule.cooldown_sec,
-                         severity=rule.severity)
+            app.set_rule(rule)
+            await app.start_watch()
+            started = True
             emit({"v": 1, "type": "watch.started", "at": datetime.now(timezone.utc).isoformat(),
                   "run_id": run_id, "session_id": app.session_id})
-            await app.start_watch()
             if app.job is not None:
                 await app.job
         except KeyboardInterrupt:
             return 130
         except Exception as exc:  # noqa: BLE001 - operational error
             print(f"오류: {exc}", file=sys.stderr)
+            if started and args.json:
+                emit({"v": 1, "type": "watch.error", "at": datetime.now(timezone.utc).isoformat(),
+                      "run_id": run_id, "session_id": app.session_id, "error": str(exc)})
             return 1
         finally:
             await app.stop()
-        emit({"v": 1, "type": "watch.stopped", "at": datetime.now(timezone.utc).isoformat(),
-              "run_id": run_id, "session_id": app.session_id})
+        if started:
+            emit({"v": 1, "type": "watch.stopped", "at": datetime.now(timezone.utc).isoformat(),
+                  "run_id": run_id, "session_id": app.session_id})
         return 0
 
 

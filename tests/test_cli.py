@@ -68,7 +68,8 @@ class TestApp(unittest.TestCase):
             yield "eA=="
             yield "eQ=="
 
-        self.app.set_rule("사람이 들어왔는가", interval_sec=3, confirm=1)
+        from vlm_agents_schema import WatchRule
+        self.app.set_rule(WatchRule(prompt="사람이 들어왔는가", interval_sec=3, confirm=1))
         asyncio.run(self.app.run_watch(frames()))
         rows = self.app.ledger.query()
         self.assertEqual(len(rows), 1)

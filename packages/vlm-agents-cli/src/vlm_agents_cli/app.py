@@ -66,19 +66,14 @@ class App:
     def rule(self) -> str:
         return self.watch_rule.prompt if self.watch_rule else ""
 
-    def set_rule(self, prompt: str, **changes) -> WatchRule:
+    def set_rule(self, rule: WatchRule) -> WatchRule:
         """Single source of truth for the watch rule. Rejects while running."""
         if self.job is not None and not self.job.done():
             raise ValueError("먼저 /stop으로 감시를 중지하세요.")
-        from dataclasses import replace
-
-        prompt = prompt.strip()
-        base = self.watch_rule or WatchRule(prompt=prompt)
-        candidate = replace(base, prompt=prompt, **changes)
-        self.watch_rule = candidate
-        return candidate
-        self.watcher: LampWatcher | None = None
-        self.state = "중지"
+        if not isinstance(rule, WatchRule):
+            raise TypeError("set_rule requires a WatchRule instance")
+        self.watch_rule = rule
+        return rule
 
     def _notice(self, *args) -> None:
         if self.on_notice is not None:
@@ -250,11 +245,17 @@ class App:
             self._notice("선택 ·", clean_text(arg))
         elif cmd == "/rule":
             if arg:
-                self.set_rule(arg)
+                from dataclasses import replace
+                base = self.watch_rule or WatchRule(prompt=arg)
+                new_rule = replace(base, prompt=arg.strip())
+                self.set_rule(new_rule)
             self._notice("조건 ·", self.rule or "미설정")
         elif cmd == "/detect":
             if arg:
-                self.set_rule(arg)
+                from dataclasses import replace
+                base = self.watch_rule or WatchRule(prompt=arg)
+                new_rule = replace(base, prompt=arg.strip())
+                self.set_rule(new_rule)
             if not self.rule:
                 raise ValueError("/detect <감지할 이벤트> 또는 /rule 조건을 먼저 설정하세요.")
             await self.start_watch()

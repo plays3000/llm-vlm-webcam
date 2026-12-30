@@ -229,9 +229,14 @@ class VlmAgentsApp(TextualApp):
 
     def _apply_detect(self, spec) -> None:
         if isinstance(spec, dict) and spec.get("prompt"):
-            self.agent.set_rule(spec["prompt"], confirm=spec.get("confirm", 2),
-                                cooldown_sec=spec.get("cooldown_sec", 60),
-                                severity=spec.get("severity", "info"))
+            from vlm_agents_schema import WatchRule
+            rule = WatchRule(
+                prompt=spec["prompt"],
+                confirm=int(spec.get("confirm", 2)),
+                cooldown_sec=int(spec.get("cooldown_sec", 60)),
+                severity=str(spec.get("severity", "info"))
+            )
+            self.agent.set_rule(rule)
             self.run_worker(self.agent.start_watch(), exclusive=False)
         elif isinstance(spec, str) and spec:
             self.run_worker(self.agent.command("/detect " + spec), exclusive=False)
