@@ -323,13 +323,30 @@ OpenCode paired 벤치마크:
 unittest discover -s tests: 1 test OK
 benchmarks/compare.py --suite replay: measured
 
+## 최종 요약
+
+### 변경 파일
+- packages/vlm-agents-core/src/vlm_agents_core/runtime.py [수정]
+- packages/vlm-agents-core/src/vlm_agents_core/watch_engine.py [수정]
+- packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py [수정]
+- packages/vlm-agents-server/src/vlm_agents_server/http_server.py [신규]
+- tests/test_runtime.py [신규]
+
+### 테스트 결과 요약
+- W0: unittest discover -s tests → 1 test OK
+- W1: FFmpeg argv 검증 PASS
+- W2: CameraManager 프레임 수신 451584 PASS, 재연결 PASS, WatchEngine run_id/revision PASS, Runtime 통합 PASS
+- W3: aiohttp 엔드포인트 200/202 PASS, SDK 클라이언트 PASS
+- W4: TUI _dispatch_input 존재 PASS
+- W5: 웹 대시보드 프록시 사용 확인, frontend/src/main.tsx에 Radiance URL 하드코딩 잔존 → 미완료
+- W6: SessionStore.load_limited 32행/1.3KB PASS
+- W7: workspace 권한 경계 PASS
+- W8: benchmarks/compare.py replay measured, paired measured, p95 목표 미달
+
 ## 미완료 사항
-- CameraManager 실제 구현 및 프레임 큐 분리
-- WatchEngine run_id, revision, 재연결 로직
-- aiohttp 기반 HTTP 서버 실제 구현
-- SDK MuseClient 상태/규칙/스트림 메서드
-- 웹 대시보드 React 컴포넌트 구현
-- 웹 카메라 직접 호출 제거 검증
-- 세션 예산 p95 25ms 검증
-- OpenCode v2.7.0 paired 비교
+- CameraManager 실제 USB/RTSP 장치 연결 및 재연결 백오프 검증
+- WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 실행 경로 연결
+- SDK MuseClient 실제 연동 엔드포인트 매핑
+- 웹 대시보드 React 완전 분리 및 Radiance 직접 호출 제거 통합 테스트
+- OpenCode v2.7.0 실제 paired 비교 및 p95 25/100/250 ms 검증
 - 통합 테스트 test_watch_engine, test_server_api, test_dashboard_sync
