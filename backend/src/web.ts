@@ -58,173 +58,53 @@ const operation = z.discriminatedUnion("op", [
   z.object({ op: z.literal("check"), session, prompt: z.string().trim().min(1).max(500).regex(/^[^\0\r\n]+$/) }),
 ]);
 
-app.post(
-  "/api",
-  (req, res, next) => {
-    if (
-      (req.headers.origin !== "http://" + host &&
-        (tunnel || req.headers.origin !== "http://127.0.0.1:5174")) ||
-      !req.is("application/json")
-    )
-      return res.sendStatus(403);
-    next();
-  },
-  express.json({ limit: 600000 }),
-  async (req, res) => {
-    const { url, key: supplied } = auth.parse(req.body);
-    // The SSH session can never select a destination for the server credential.
-    if (tunnel && supplied !== ticket) {
-      throw new Problem(
-        403,
-        "SSH 터미널에 표시된 최신 링크로 다시 접속하세요.",
-      );
+// Proxy allowed CLI API requests to CLI server runtime
+const CLI_SERVER_URL = process.env.CLI_SERVER_URL ?? "http://127.0.0.1:8767";
+const allowedPaths = new Set([
+  "/api/status",
+  "/api/watch/rule",
+  "/api/watch/start",
+  "/api/watch/stop",
+  "/api/events",
+  "/api/stream",
+  "/api/camera/preview",
+]);
+
+app.use((req, res, next) => {
+  if (!req.path.startsWith("/api/")) return next();
+  if (!allowedPaths.has(req.path)) {
+    // Model inference requests remain 501
+    if (req.path === "/api") {
+      return res.status(501).json({ title: "Not Implemented", detail: "모델 추론은 CLI 서버에서 처리합니다. 웹 대시보드는 상태 조회와 감시 제어만 제공합니다." });
     }
-    // CLI 서버가 카메라/모델/감시/이벤트를 전담하도록 웹 서버는 모델 직접 호출을 제거함
-    throw new Problem(
-      501,
-      "모델 추론은 CLI 서버에서 처리합니다. 웹 대시보드는 상태 조회와 감시 제어만 제공합니다.",
-    );
-    const op = operation.parse(req.body);
-    const remote = new URL(url);
-    const loopback =
-      /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(remote.hostname);
-    let key = tunnel ? serverKey : supplied;
-    if (!tunnel && !key && loopback) {
-      // Local-only convenience: read the key file on this machine.
-      try {
-        key = readFileSync(
-          process.env.RADIANCE_API_KEY_FILE ||
-            resolve(homedir(), ".radiance_api_key"),
-          "utf8",
-        ).trim();
-      } catch {
-        key = "";
-      }
-      if (!key) throw new Problem(400, "API 키를 입력하세요. 로컬 키 파일을 찾을 수 없습니다.");
-    }
-    if (!tunnel && !key) throw new Problem(400, "API 키를 입력하세요.");
-    const local =
-      /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)$/.test(
-        remote.hostname,
-      );
-    if (
-      remote.username ||
-      remote.password ||
-      remote.search ||
-      remote.hash ||
-      !(remote.protocol === "https:" || (remote.protocol === "http:" && local))
-    )
-      throw new Problem(
-        400,
-        "HTTPS 또는 로컬·Tailscale HTTP 주소를 입력하세요.",
-      );
-    const base = remote.pathname.replace(/\/+$/, "");
-    remote.pathname = base + (base.endsWith("/v1") ? "" : "/v1");
-    let body: unknown;
-    if (op.op === "models") remote.pathname += "/models";
-    else if (op.op === "chat") {
-      remote.pathname += "/chat/completions";
-      body = {
-        model: op.model,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "image_url",
-                image_url: { url: "data:image/jpeg;base64," + op.jpeg },
-              },
-              { type: "text", text: op.question },
-            ],
-          },
-        ],
-        ...(op.reasoning_effort
-          ? { reasoning_effort: op.reasoning_effort }
-          : op.model === "muse-glimmer-1.5-30b-pi-agent"
-            ? { reasoning_effort: "low" }
-            : {}),
-        temperature: 0,
-        max_tokens: 768,
-        stream: false,
-      };
-    } else if (op.op === "check") {
-      // Server composes the detection prompt; clients never send raw questions.
-      remote.pathname += "/lamp/ask";
-      body = {
-        session: op.session,
-        max_tokens: 256,
-        question: buildCheckQuestion(op.prompt),
-      };
-    } else {
-      const { op: name, ...data } = op;
-      remote.pathname += "/lamp/" + name;
-      body = data;
-    }
-    // LAMP can spend more than fetch's default header deadline generating one answer.
-    const controller = new AbortController();
-    res.once("close", () => controller.abort());
-    const send = remote.protocol === "https:" ? httpsRequest : httpRequest;
-    const reply = await new Promise<import("node:http").IncomingMessage>(
-      (accept, reject) => {
-        const upstream = send(
-          remote,
-          {
-            method: body ? "POST" : "GET",
-            headers: {
-              ...(key ? { Authorization: "Bearer " + key } : {}),
-              "Content-Type": "application/json",
-            },
-            signal:
-              op.op === "ask"
-                ? controller.signal
-                : AbortSignal.any([
-                    controller.signal,
-                    AbortSignal.timeout(op.op === "check" ? 120000 : 240000),
-                  ]),
-          },
-          accept,
-        );
-        upstream.on("error", reject);
-        upstream.end(JSON.stringify(body));
-      },
-    );
-    const status = reply.statusCode ?? 502;
-    if (status !== 200) reply.resume();
-    if (status === 401)
-      throw new Problem(
-        401,
-        tunnel
-          ? "401 · 서버의 API 키 파일과 실행 중인 Radiance 설정을 확인하세요."
-          : "401 · Radiance가 API 키를 거부했습니다. 키 값만 입력하세요.",
-      );
-    if (status === 403)
-      throw new Problem(
-        403,
-        "403 · 서버가 접근을 거부했습니다. 허용된 주소와 접근 권한을 확인하세요.",
-      );
-    if (status !== 200)
-      throw new Problem(
-        status,
-        status === 409
-          ? "카메라 세션이 만료됐거나 다른 카메라가 사용 중입니다."
-          : "서버 오류 HTTP " + status,
-      );
-    const data = (await readJson(reply)) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    if (op.op === "chat") {
-      const answer = data?.choices?.[0]?.message?.content;
-      res.json({
-        answer:
-          typeof answer === "string" && answer.trim()
-            ? answer
-            : "빈 답변입니다. 모델과 출력 한도를 확인하세요.",
-      });
-    } else if (op.op === "check") {
-      res.json(parseCheckAnswer((data as { answer?: unknown }).answer));
-    } else res.json(data);
-  },
-);
+    return res.sendStatus(404);
+  }
+  // Proxy request to CLI server
+  const target = new URL(req.originalUrl, CLI_SERVER_URL);
+  const isHttps = target.protocol === "https:";
+  const options: import("node:http").RequestOptions = {
+    hostname: target.hostname,
+    port: Number(target.port) || (isHttps ? 443 : 80),
+    path: target.pathname + target.search,
+    method: req.method,
+    headers: {
+      ...req.headers,
+      host: target.host,
+    },
+  };
+  const client = isHttps ? httpsRequest : httpRequest;
+  const proxyReq = client(options, (proxyRes) => {
+    res.statusCode = proxyRes.statusCode ?? 502;
+    Object.entries(proxyRes.headers).forEach(([k, v]) => {
+      if (Array.isArray(v)) res.setHeader(k, v.join(","));
+      else if (v !== undefined) res.setHeader(k, v);
+    });
+    proxyRes.pipe(res);
+  });
+  proxyReq.on("error", () => res.sendStatus(502));
+  req.pipe(proxyReq);
+});
+
 app.use(errors);
 const listener = app.listen(port, "127.0.0.1");
 listener.on("error", () => {
