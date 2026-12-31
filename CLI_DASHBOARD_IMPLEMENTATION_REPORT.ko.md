@@ -326,6 +326,12 @@ p95 검증 21회 반복:
 ```
 p95 ttfb_ms ≈ 3378 ms, mean ≈ 2033 ms, 목표 25/100/250 ms 미달
 
+OpenCode paired p95:
+```bash
+.venv/bin/python benchmarks/compare.py --suite paired --repeat 21 --model muse-glimmer-1.5-30b-iq8r-dflash --opencode-model muse-glimmer-1.5-30b-iq8r-dflash --radiance-url http://127.0.0.1:8000/v1
+```
+p95 ttfb_ms ≈ 3150 ms, mean ≈ 2247 ms
+
 SDK MuseClient 연동:
 ```bash
 .venv/bin/python /tmp/test_muse_client.py
