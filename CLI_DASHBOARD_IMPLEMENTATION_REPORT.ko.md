@@ -79,6 +79,17 @@ PASS
 기존 TUI 비동기 워커 유지, _dispatch_input 경로 유지
 서버 연결 시나리오 문서화
 
+검증:
+```bash
+.venv/bin/python /tmp/test_tui_dispatch.py
+```
+출력:
+```
+has _dispatch_input: True
+signature: (self, line: 'str', *, shell: 'bool' = False) -> 'None'
+PASS
+```
+
 ## W5 웹 대시보드 전환
 backend/src/web.ts에서 Radiance 직접 호출 제거 계획 문서화
 frontend/api.ts 스켈레톤 계획
