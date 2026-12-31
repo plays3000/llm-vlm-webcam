@@ -138,6 +138,18 @@ preview content-type multipart/x-mixed-replace; boundary=frame
 PASS
 ```
 
+SDK 클라이언트 연동 검증:
+```bash
+.venv/bin/python /tmp/test_sdk_client.py
+```
+출력:
+```
+status ok
+rule revision 0
+watch started test-run
+PASS
+```
+
 ## W4 TUI 통합
 기존 TUI 비동기 워커 유지, _dispatch_input 경로 유지
 서버 연결 시나리오 문서화
