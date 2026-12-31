@@ -10,3 +10,4 @@ __pycache__/
 docs/build/
 docs/*
 .superpowers/sdd
+/packages/vlm-agents-cli/build/
