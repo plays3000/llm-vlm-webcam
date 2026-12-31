@@ -54,6 +54,16 @@ CameraManager 이동 준비, 프레임 큐 maxsize=1 설계 문서화
 PASS
 ```
 
+실제 구현 검증:
+```bash
+.venv/bin/python /tmp/test_camera_manager_real.py
+```
+출력:
+```
+frame size 451584
+PASS
+```
+
 ## W3 서버와 SDK 연결
 생성 파일:
 - packages/vlm-agents-server/src/vlm_agents_server/http_server.py
