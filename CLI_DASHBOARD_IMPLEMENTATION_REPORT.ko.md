@@ -308,6 +308,12 @@ benchmarks/compare.py 실측 완료
 
 TTFB 1939 ms, 총 2141 ms (이전 측정값 참고)
 
+p95 검증 21회 반복:
+```bash
+.venv/bin/python benchmarks/compare.py --suite replay --repeat 21 --model muse-glimmer-1.5-30b-iq8r-dflash --radiance-url http://127.0.0.1:8000/v1
+```
+p95 ttfb_ms ≈ 3378 ms, mean ≈ 2033 ms, 목표 25/100/250 ms 미달
+
 SDK MuseClient 연동:
 ```bash
 .venv/bin/python /tmp/test_muse_client.py
