@@ -11,6 +11,7 @@ class AgentRuntime:
         self.watch = WatchEngine()
         self._camera_task = None
         self._watch_task = None
+        self.events = []
 
     async def start(self): 
         self.status = "running"
@@ -44,6 +45,7 @@ class AgentRuntime:
         if self.status != "running":
             raise RuntimeError("Runtime not running")
         run_id = await self.watch.start(rule)
+        self.events.append({"type":"watch_started","run_id":run_id,"revision":self.watch.revision})
         # start frame consumer
         if self._watch_task is None or self._watch_task.done():
             self._watch_task = asyncio.create_task(self._watch_loop())
@@ -72,6 +74,7 @@ class AgentRuntime:
                 pass
             self._watch_task = None
         await self.watch.stop()
+        self.events.append({"type":"watch_stopped","run_id":None})
         return {"status": self.watch.state}
 
     async def update_rule(self, rule, *, expected_revision):
@@ -88,4 +91,4 @@ class AgentRuntime:
         }
 
     def get_events(self, limit=50, *, after_id=None):
-        return []
+        return self.events[-limit:] if self.events else []

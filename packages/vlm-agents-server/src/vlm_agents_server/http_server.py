@@ -135,8 +135,11 @@ class HttpServer:
     async def handle_events(self, request):
         # Optionally filter by after_id param
         after = request.query.get('after_id')
-        # Simple implementation returns all events
-        return web.json_response(self._events)
+        if self.runtime:
+            events = self.runtime.get_events(limit=100)
+        else:
+            events = self._events
+        return web.json_response(events)
 
     async def handle_stream(self, request):
         resp = web.StreamResponse(status=200, headers={
