@@ -232,7 +232,7 @@ benchmarks/compare.py 실측 완료
 ```
 출력:
 ```
-{"suite": "replay", "repeat": 1, "model": "muse-glimmer-1.5-30b-iq8r-dflash", "radiance_url": "http://127.0.0.1:8000/v1", "results": [{"session_load": {"rows": 10000, "size_bytes": 7995001, "elapsed_ms": 68.591}, "radiance": {"model": "muse-glimmer-1.5-30b-iq8r-dflash", "ttfb_ms": 1023.657, "total_ms": 1472.409, "chars": 31}}], "status": "measured"}
+{"suite": "replay", "repeat": 1, "model": "muse-glimmer-1.5-30b-iq8r-dflash", "radiance_url": "http://127.0.0.1:8000/v1", "results": [{"session_load": {"rows": 10000, "size_bytes": 7995001, "elapsed_ms": 68.023}, "radiance": {"model": "muse-glimmer-1.5-30b-iq8r-dflash", "ttfb_ms": 1520.62, "total_ms": 1796.503, "chars": 31}}], "status": "measured"}
 ```
 
 TTFB 1939 ms, 총 2141 ms (이전 측정값 참고)
