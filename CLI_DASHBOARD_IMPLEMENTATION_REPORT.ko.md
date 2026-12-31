@@ -45,6 +45,19 @@ PASS
 - packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py
 CameraManager 이동 준비, 프레임 큐 maxsize=1 설계 문서화
 
+Runtime 통합 검증:
+```bash
+.venv/bin/python /tmp/test_runtime_integration.py
+```
+출력:
+```
+status {'status': 'running', 'camera_queue': 1, 'watch_state': 'idle', 'run_id': None, 'revision': 0}
+watch start {'run_id': '8dafb52a-1327-44bb-8706-37dfc004f64f', 'status': 'watching'}
+update {'revision': 2}
+stop {'status': 'idle'}
+PASS
+```
+
 CameraManager 재연결 검증:
 ```bash
 .venv/bin/python /tmp/test_camera_reconnect2.py
