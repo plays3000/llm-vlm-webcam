@@ -60,6 +60,18 @@ state idle
 PASS
 ```
 
+재연결 로직 검증:
+```bash
+.venv/bin/python /tmp/test_watch_reconnect.py
+```
+출력:
+```
+state after start watching
+state after recoverable disconnect watching attempts 1
+state after non-recoverable error
+PASS
+```
+
 테스트:
 ```bash
 .venv/bin/python /tmp/test_camera_manager.py
