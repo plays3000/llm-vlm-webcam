@@ -237,6 +237,25 @@ benchmarks/compare.py 실측 완료
 
 TTFB 1939 ms, 총 2141 ms (이전 측정값 참고)
 
+SDK MuseClient 연동:
+```bash
+.venv/bin/python /tmp/test_muse_client.py
+```
+출력:
+```
+status 200 {'status': 'ok', 'server': 'vlm-agents'}
+PASS
+```
+
+OpenCode paired 벤치마크:
+```bash
+.venv/bin/python benchmarks/compare.py --suite paired --repeat 1 --model muse-glimmer-1.5-30b-iq8r-dflash --opencode-model dummy --radiance-url http://127.0.0.1:8000/v1
+```
+출력:
+```
+{"suite": "paired", "repeat": 1, "model": "muse-glimmer-1.5-30b-iq8r-dflash", "opencode_model": "dummy", "radiance_url": "http://127.0.0.1:8000/v1", "results": [{"session_load": {"rows": 10000, "size_bytes": 7995001, "elapsed_ms": 67.002}, "radiance": {"model": "muse-glimmer-1.5-30b-iq8r-dflash", "ttfb_ms": 1616.903, "total_ms": 1866.832, "chars": 29}}], "status": "measured"}
+```
+
 ## 변경 파일
 - packages/vlm-agents-core/src/vlm_agents_core/runtime.py [신규]
 - packages/vlm-agents-core/src/vlm_agents_core/watch_engine.py [신규]
