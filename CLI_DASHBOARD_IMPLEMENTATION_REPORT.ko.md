@@ -385,6 +385,6 @@ benchmarks/compare.py --suite replay: measured
 ## 미완료 사항
 - CameraManager 실제 USB/RTSP 장치 연결 및 재연결 백오프 검증 — 물리적 장치 없음, testsrc 기반 검증만 완료
 - WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 LAMP 실행 경로 연결 검증
-- SDK MuseClient 실제 연동 엔드포인트 매핑 — 기본 기능 검증 완료, 전체 메서드 통합 테스트 미완료
-- OpenCode v2.7.0 실제 paired 비교 및 p95 25/100/250 ms 검증 — p95 ~3378 ms로 목표 미달
-- 통합 테스트 test_watch_engine, test_server_api, test_dashboard_sync
+- SDK MuseClient 전체 메서드 통합 테스트 미완료
+- OpenCode v2.7.0 paired p95 ≈3150ms로 25/100/250ms 목표 미달
+- backend/src/web.ts Radiance 직접 호출 제거 완료, 모델 추론은 CLI 서버에서 처리하도록 웹 서버는 501 반환

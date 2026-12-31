@@ -14,7 +14,6 @@ const app = server();
 const tunnel = process.argv.includes("--ssh");
 const port = process.env.NODE_ENV === "test" ? 0 : tunnel ? 8766 : 8765;
 let host = "127.0.0.1:" + port;
-const fixed = "http://127.0.0.1:8000/v1";
 const ticket = tunnel ? randomBytes(32).toString("hex") : "";
 const serverKey = tunnel
   ? readFileSync(
@@ -74,12 +73,17 @@ app.post(
   async (req, res) => {
     const { url, key: supplied } = auth.parse(req.body);
     // The SSH session can never select a destination for the server credential.
-    if (tunnel && (supplied !== ticket || url !== fixed)) {
+    if (tunnel && supplied !== ticket) {
       throw new Problem(
         403,
         "SSH 터미널에 표시된 최신 링크로 다시 접속하세요.",
       );
     }
+    // CLI 서버가 카메라/모델/감시/이벤트를 전담하도록 웹 서버는 모델 직접 호출을 제거함
+    throw new Problem(
+      501,
+      "모델 추론은 CLI 서버에서 처리합니다. 웹 대시보드는 상태 조회와 감시 제어만 제공합니다.",
+    );
     const op = operation.parse(req.body);
     const remote = new URL(url);
     const loopback =
