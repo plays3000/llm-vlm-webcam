@@ -15,20 +15,31 @@ fi
 # Add all workspace packages to PYTHONPATH so imports work without installation
 export PYTHONPATH="$REPO_ROOT/packages/vlm-agents-cli/src:$REPO_ROOT/packages/vlm-agents-core/src:$REPO_ROOT/packages/vlm-agents-schema/src:$REPO_ROOT/packages/vlm-agents-protocol/src:${PYTHONPATH:-}"
 
-# Optional: auto-create a local venv on first run if uv is available
-VENV_DIR="$REPO_ROOT/.venv"
-if [ ! -d "$VENV_DIR" ] && command -v uv >/dev/null 2>&1; then
-  echo "Creating local venv with uv..."
-  uv venv "$VENV_DIR"
-  # Install workspace in editable mode
-  uv pip install -e "$REPO_ROOT/packages/vlm-agents-cli"
+# Prefer uv run for workspace management
+if command -v uv >/dev/null 2>&1; then
+  # Ensure workspace is synced on first run
+  if [ ! -d "$REPO_ROOT/.venv" ]; then
+    echo "Syncing workspace with uv..."
+    uv sync --project "$REPO_ROOT/packages/vlm-agents-cli" || uv sync
+  fi
+  exec uv run --project "$REPO_ROOT/packages/vlm-agents-cli" vlm-agents "$@"
 fi
 
-# Use venv python if exists, else system python3
+# Fallback: use local venv or system python with PYTHONPATH
+VENV_DIR="$REPO_ROOT/.venv"
 if [ -x "$VENV_DIR/bin/python" ]; then
   PYTHON="$VENV_DIR/bin/python"
 else
   PYTHON="python3"
+fi
+
+# Auto-install core dependencies if missing
+if ! "$PYTHON" -c "import httpx" >/dev/null 2>&1; then
+  echo "Core dependencies missing. Installing from requirements.txt..."
+  "$PYTHON" -m pip install --user -q -r "$REPO_ROOT/requirements.txt" || {
+    echo "Failed to install dependencies. Please run 'pip install -r requirements.txt' manually." >&2
+    exit 1
+  }
 fi
 
 exec "$PYTHON" -m vlm_agents_cli.tui "$@"
