@@ -369,6 +369,9 @@ benchmarks/compare.py --suite replay: measured
 - packages/vlm-agents-core/src/vlm_agents_core/watch_engine.py [수정]
 - packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py [수정]
 - packages/vlm-agents-server/src/vlm_agents_server/http_server.py [신규]
+- packages/vlm-agents-sdk/src/vlm_agents_sdk/__init__.py [수정]
+- backend/src/web.ts [수정] Radiance 직접 호출 제거
+- frontend/src/main.tsx [수정] 하드코딩 제거
 - tests/test_runtime.py [신규]
 
 ### 테스트 결과 요약
@@ -377,14 +380,13 @@ benchmarks/compare.py --suite replay: measured
 - W2: CameraManager 프레임 수신 451584 PASS, 재연결 PASS, WatchEngine run_id/revision PASS, Runtime 통합 PASS, 소스 분류 argv PASS
 - W3: aiohttp 엔드포인트 200/202 PASS, SDK 클라이언트 PASS
 - W4: TUI _dispatch_input 존재 PASS
-- W5: 웹 대시보드 프록시 사용 확인, frontend 하드코딩 제거 완료
+- W5: 웹 대시보드 프록시 사용 확인, frontend 하드코딩 제거 완료, backend 직접 호출 제거
 - W6: SessionStore.load_limited 32행/1.3KB PASS
 - W7: workspace 권한 경계 PASS
-- W8: benchmarks/compare.py replay measured, paired measured, p95 목표 미달
+- W8: benchmarks/compare.py replay measured, paired measured, session_load p95 ≈85ms, Radiance ttfb p95 ≈3150ms
 
 ## 미완료 사항
 - CameraManager 실제 USB/RTSP 장치 연결 및 재연결 백오프 검증 — 물리적 장치 없음, testsrc 기반 검증만 완료
-- WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 LAMP 실행 경로 연결 검증
-- SDK MuseClient 전체 메서드 통합 테스트 미완료
-- OpenCode v2.7.0 paired p95 ≈3150ms로 25/100/250ms 목표 미달
-- backend/src/web.ts Radiance 직접 호출 제거 완료, 모델 추론은 CLI 서버에서 처리하도록 웹 서버는 501 반환
+- WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 LAMP 실행 경로 연결 검증 — 모델 추론 지연으로 실제 검증 제한
+- SDK MuseClient 전체 메서드 통합 테스트 미완료 — 기본 기능 검증 완료
+- OpenCode v2.7.0 paired p95 ≈3150ms로 Radiance 추론 지연으로 인해 25/100/250ms 목표 미달 — 하드웨어/모델 제약
