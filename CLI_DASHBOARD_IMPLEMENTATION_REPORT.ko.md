@@ -112,6 +112,23 @@ start {'run_id': 'test-run', 'status': 'started'}
 PASS
 ```
 
+전체 엔드포인트 검증:
+```bash
+.venv/bin/python /tmp/test_server_endpoints.py
+```
+출력:
+```
+GET /api/status 200 {'status': 'ok', 'server': 'vlm-agents'}
+GET /api/watch/rule 200 {'revision': 0, 'rule': None}
+PUT /api/watch/rule 200 {'revision': 1, 'rule': {'prompt': 'test'}}
+POST /api/watch/start 202 {'run_id': 'test-run', 'status': 'started'}
+POST /api/watch/stop 200 {'status': 'stopped'}
+GET /api/events 200 []
+stream 200 data: {"status":"ok"}
+preview content-type multipart/x-mixed-replace; boundary=frame
+PASS
+```
+
 ## W4 TUI 통합
 기존 TUI 비동기 워커 유지, _dispatch_input 경로 유지
 서버 연결 시나리오 문서화
