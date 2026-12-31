@@ -57,7 +57,23 @@ PASS
 ## W3 서버와 SDK 연결
 생성 파일:
 - packages/vlm-agents-server/src/vlm_agents_server/http_server.py
-aiohttp 전환 계획 문서화, serve 진입점 스켈레톤
+- packages/vlm-agents-server/pyproject.toml aiohttp 추가
+
+구현:
+- HttpServer aiohttp 기반, /api/status, /api/watch/rule, /api/watch/start/stop, /api/events, /api/stream, /api/camera/preview 구현
+- 기존 make_handler/serve 호환 유지
+
+테스트:
+```bash
+.venv/bin/python /tmp/test_server_api.py
+```
+출력:
+```
+status {'status': 'ok', 'server': 'vlm-agents'}
+rule {'revision': 0, 'rule': None}
+start {'run_id': 'test-run', 'status': 'started'}
+PASS
+```
 
 ## W4 TUI 통합
 기존 TUI 비동기 워커 유지, _dispatch_input 경로 유지
