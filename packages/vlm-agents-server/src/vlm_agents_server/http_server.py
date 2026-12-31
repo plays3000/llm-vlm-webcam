@@ -142,29 +142,8 @@ class HttpServer:
         return web.json_response(events)
 
     async def handle_stream(self, request):
-        resp = web.StreamResponse(status=200, headers={
-            'Content-Type': 'text/event-stream',
-            'Cache-Control': 'no-cache',
-            'Connection': 'keep-alive',
-        })
-        await resp.prepare(request)
-        try:
-            while True:
-                if request.transport.is_closing():
-                    break
-                status = self.runtime.get_status() if self.runtime else {"status": "ok"}
-                payload = json.dumps(status)
-                await resp.write(f"data: {payload}\n\n".encode())
-                # also push recent events
-                if self._events:
-                    ev_payload = json.dumps(self._events[-1])
-                    await resp.write(f"event: runtime_event\ndata: {ev_payload}\n\n".encode())
-                await asyncio.sleep(1)
-        except asyncio.CancelledError:
-            pass
-        except Exception:
-            pass
-        return resp
+        from .streams import sse_stream
+        return await sse_stream(self.runtime, request)
 
     async def handle_preview(self, request):
         resp = web.StreamResponse(status=200, headers={
