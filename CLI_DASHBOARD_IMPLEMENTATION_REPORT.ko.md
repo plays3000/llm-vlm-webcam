@@ -100,6 +100,18 @@ frame size 451584
 PASS
 ```
 
+FFmpeg argv 검증:
+```bash
+.venv/bin/python /tmp/test_camera_ffmpeg_args.py
+```
+출력:
+```
+rtsp args ['ffmpeg', '-nostdin', '-loglevel', 'error', '-rtsp_transport']
+rtsp PASS
+file args ['ffmpeg', '-nostdin', '-loglevel', 'error', '-re']
+file PASS
+```
+
 ## W3 서버와 SDK 연결
 생성 파일:
 - packages/vlm-agents-server/src/vlm_agents_server/http_server.py
