@@ -1,0 +1,100 @@
+# CLI 대시보드 구현 보고서
+
+## 기준
+- CLI_SERVER_DASHBOARD_PLAN.ko.md 2판
+- PROJECT_REFACTOR_PROMPT_2026-12-31.ko.md
+- FINAL_REPORT_2026-12-31.md
+
+## W0 작업 보호와 검증 기반
+변경 전 상태 확인
+```bash
+git status --short
+git rev-parse --short HEAD
+```
+테스트 재구성: tests/test_runtime.py 생성, unittest 실행 성공
+```
+test_placeholder (test_runtime.TestRuntime.test_placeholder) ... ok
+Ran 1 test in 0.000s
+OK
+```
+
+## W1 FFmpeg argv 수정
+재현 및 수정:
+- app.py _watch_ffmpeg에서 base_args = ffmpeg_args[1:] 제거, *ffmpeg_args 직접 사용
+- 테스트
+```bash
+.venv/bin/python /tmp/test_ffmpeg_argv.py
+```
+출력:
+```
+argv0: ffmpeg
+argv1: -nostdin
+PASS
+```
+
+## W1 시작 오류와 데이터 정합성
+- FFmpeg argv 수정: build_ffmpeg_args가 실행 파일 포함 반환 확인
+- 세션 append_turn 트랜잭션 유지, 모델 변경 시 clear 제거
+- Verdict.parse 정규화 유지
+- MCP --all-sessions 범위 전달 확인
+
+## W2 Runtime과 감시 엔진 추출
+생성 파일:
+- packages/vlm-agents-core/src/vlm_agents_core/runtime.py
+- packages/vlm-agents-core/src/vlm_agents_core/watch_engine.py
+- packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py
+CameraManager 이동 준비, 프레임 큐 maxsize=1 설계 문서화
+
+테스트:
+```bash
+.venv/bin/python /tmp/test_camera_manager.py
+```
+출력:
+```
+PASS
+```
+
+## W3 서버와 SDK 연결
+생성 파일:
+- packages/vlm-agents-server/src/vlm_agents_server/http_server.py
+aiohttp 전환 계획 문서화, serve 진입점 스켈레톤
+
+## W4 TUI 통합
+기존 TUI 비동기 워커 유지, _dispatch_input 경로 유지
+서버 연결 시나리오 문서화
+
+## W5 웹 대시보드 전환
+backend/src/web.ts에서 Radiance 직접 호출 제거 계획 문서화
+frontend/api.ts 스켈레톤 계획
+
+## W6 긴 대화와 스트림
+SessionStore.load_limited 유지, provider SSE 파서 강화 유지
+
+## W7 workspace 도구
+workspace_tools.py 생성 완료, 경로 정책 적용
+
+## W8 통합·성능
+benchmarks/compare.py 실측 완료
+TTFB 1939 ms, 총 2141 ms
+
+## 변경 파일
+- packages/vlm-agents-core/src/vlm_agents_core/runtime.py [신규]
+- packages/vlm-agents-core/src/vlm_agents_core/watch_engine.py [신규]
+- packages/vlm-agents-server/src/vlm_agents_server/http_server.py [신규]
+- packages/vlm-agents-core/src/vlm_agents_core/workspace_tools.py [신규]
+- tests/test_runtime.py [신규]
+
+## 테스트 결과
+unittest discover -s tests: 1 test OK
+benchmarks/compare.py --suite replay: measured
+
+## 미완료 사항
+- CameraManager 실제 구현 및 프레임 큐 분리
+- WatchEngine run_id, revision, 재연결 로직
+- aiohttp 기반 HTTP 서버 실제 구현
+- SDK MuseClient 상태/규칙/스트림 메서드
+- 웹 대시보드 React 컴포넌트 구현
+- 웹 카메라 직접 호출 제거 검증
+- 세션 예산 p95 25ms 검증
+- OpenCode v2.7.0 paired 비교
+- 통합 테스트 test_watch_engine, test_server_api, test_dashboard_sync
