@@ -11,11 +11,17 @@ class AgentRuntime:
         self.watch = WatchEngine()
         self._camera_task = None
         self._watch_task = None
+        self._frame_task = None
         self.events = []
+        self._frame_seq = 0
+        self._latest_jpeg = None
+        self._frame_cond = asyncio.Condition()
+        self._latest_raw = None
 
     async def start(self): 
         self.status = "running"
         self._camera_task = asyncio.create_task(self.camera.start())
+        self._frame_task = asyncio.create_task(self._frame_consumer())
 
     async def shutdown(self):
         self.status = "stopped"
@@ -23,6 +29,12 @@ class AgentRuntime:
             self._watch_task.cancel()
             try:
                 await self._watch_task
+            except asyncio.CancelledError:
+                pass
+        if self._frame_task:
+            self._frame_task.cancel()
+            try:
+                await self._frame_task
             except asyncio.CancelledError:
                 pass
         try:
@@ -51,17 +63,38 @@ class AgentRuntime:
             self._watch_task = asyncio.create_task(self._watch_loop())
         return {"run_id": run_id, "status": self.watch.state}
 
-    async def _watch_loop(self):
+    async def _frame_consumer(self):
         try:
-            while self.watch.state == "watching":
+            from PIL import Image
+            import io
+            while self.status == "running":
                 try:
                     frame = await asyncio.wait_for(self.camera.frame_queue.get(), timeout=1.0)
                 except asyncio.TimeoutError:
                     continue
-                # dummy processing: just count frames
-                self.camera.dropped = max(0, self.camera.dropped)
-                # simulate analysis
-                await asyncio.sleep(0.01)
+                # build jpeg
+                try:
+                    img = Image.frombytes('RGB', (448, 336), frame)
+                    buf = io.BytesIO()
+                    img.save(buf, format='JPEG', quality=70)
+                    jpeg = buf.getvalue()
+                except Exception:
+                    jpeg = None
+                async with self._frame_cond:
+                    self._frame_seq += 1
+                    self._latest_raw = frame
+                    self._latest_jpeg = jpeg
+                    self._frame_cond.notify_all()
+        except asyncio.CancelledError:
+            pass
+
+    async def _watch_loop(self):
+        try:
+            while self.watch.state == "watching":
+                async with self._frame_cond:
+                    await self._frame_cond.wait_for(lambda: self._latest_raw is not None)
+                    # dummy processing
+                    await asyncio.sleep(0.01)
         except asyncio.CancelledError:
             pass
 
@@ -87,8 +120,14 @@ class AgentRuntime:
             "camera_queue": self.camera.frame_queue.qsize(),
             "watch_state": self.watch.state,
             "run_id": self.watch.run_id,
-            "revision": self.watch.revision
+            "revision": self.watch.revision,
+            "frame_seq": self._frame_seq
         }
+
+    async def wait_frame(self, last_seq):
+        async with self._frame_cond:
+            await self._frame_cond.wait_for(lambda: self._frame_seq > last_seq)
+            return self._frame_seq, self._latest_jpeg
 
     def get_events(self, limit=50, *, after_id=None):
         return self.events[-limit:] if self.events else []

@@ -173,34 +173,24 @@ class HttpServer:
             'Connection': 'keep-alive',
         })
         await resp.prepare(request)
-        camera = self.runtime.camera if self.runtime else None
-        if not camera:
+        if not self.runtime:
             await resp.write(b'--frame\r\nContent-Type: text/plain\r\n\r\nNo camera\r\n')
             await resp.write_eof()
             return resp
+        last_seq = -1
         try:
-            from PIL import Image
-            import io
             while True:
                 if request.transport.is_closing():
                     break
-                try:
-                    frame = await asyncio.wait_for(camera.frame_queue.get(), timeout=5)
-                except asyncio.TimeoutError:
-                    # keep connection alive
+                seq, jpeg = await self.runtime.wait_frame(last_seq)
+                if not jpeg:
                     continue
-                try:
-                    img = Image.frombytes('RGB', (448, 336), frame)
-                    buf = io.BytesIO()
-                    img.save(buf, format='JPEG')
-                    jpeg = buf.getvalue()
-                    await resp.write(b'--frame\r\n')
-                    await resp.write(b'Content-Type: image/jpeg\r\n')
-                    await resp.write(f'Content-Length: {len(jpeg)}\r\n\r\n'.encode())
-                    await resp.write(jpeg)
-                    await resp.write(b'\r\n')
-                except Exception:
-                    continue
+                last_seq = seq
+                await resp.write(b'--frame\r\n')
+                await resp.write(b'Content-Type: image/jpeg\r\n')
+                await resp.write(f'Content-Length: {len(jpeg)}\r\n\r\n'.encode())
+                await resp.write(jpeg)
+                await resp.write(b'\r\n')
         except asyncio.CancelledError:
             pass
         except Exception:
