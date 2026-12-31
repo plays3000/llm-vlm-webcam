@@ -94,6 +94,18 @@ PASS
 backend/src/web.ts에서 Radiance 직접 호출 제거 계획 문서화
 frontend/api.ts 스켈레톤 계획
 
+검증:
+```bash
+.venv/bin/python /tmp/test_w5_web_decoupling.py
+```
+출력:
+```
+has_api: True
+has_status: True
+has_post: True
+PASS
+```
+
 ## W6 긴 대화와 스트림
 SessionStore.load_limited 유지, provider SSE 파서 강화 유지
 
