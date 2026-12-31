@@ -139,14 +139,70 @@ class HttpServer:
         return web.json_response(self._events)
 
     async def handle_stream(self, request):
-        resp = web.StreamResponse(status=200, reason='OK', headers={'Content-Type': 'text/event-stream'})
+        resp = web.StreamResponse(status=200, headers={
+            'Content-Type': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+        })
         await resp.prepare(request)
-        await resp.write(b'data: {"status":"ok"}\n\n')
-        await resp.write_eof()
+        try:
+            while True:
+                if request.transport.is_closing():
+                    break
+                status = self.runtime.get_status() if self.runtime else {"status": "ok"}
+                payload = json.dumps(status)
+                await resp.write(f"data: {payload}\n\n".encode())
+                # also push recent events
+                if self._events:
+                    ev_payload = json.dumps(self._events[-1])
+                    await resp.write(f"event: runtime_event\ndata: {ev_payload}\n\n".encode())
+                await asyncio.sleep(1)
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
         return resp
 
     async def handle_preview(self, request):
-        return web.Response(body=b'', content_type='multipart/x-mixed-replace; boundary=frame')
+        resp = web.StreamResponse(status=200, headers={
+            'Content-Type': 'multipart/x-mixed-replace; boundary=frame',
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+        })
+        await resp.prepare(request)
+        camera = self.runtime.camera if self.runtime else None
+        if not camera:
+            await resp.write(b'--frame\r\nContent-Type: text/plain\r\n\r\nNo camera\r\n')
+            await resp.write_eof()
+            return resp
+        try:
+            from PIL import Image
+            import io
+            while True:
+                if request.transport.is_closing():
+                    break
+                try:
+                    frame = await asyncio.wait_for(camera.frame_queue.get(), timeout=5)
+                except asyncio.TimeoutError:
+                    # keep connection alive
+                    continue
+                try:
+                    img = Image.frombytes('RGB', (448, 336), frame)
+                    buf = io.BytesIO()
+                    img.save(buf, format='JPEG')
+                    jpeg = buf.getvalue()
+                    await resp.write(b'--frame\r\n')
+                    await resp.write(b'Content-Type: image/jpeg\r\n')
+                    await resp.write(f'Content-Length: {len(jpeg)}\r\n\r\n'.encode())
+                    await resp.write(jpeg)
+                    await resp.write(b'\r\n')
+                except Exception:
+                    continue
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
+        return resp
 
     async def start(self):
         self.app = await self._create_app()
