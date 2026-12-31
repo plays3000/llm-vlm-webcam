@@ -3,6 +3,8 @@ import uuid
 import asyncio
 
 class WatchEngine:
+    VALID_STATES = {"idle","starting","watching","analyzing","recovering","error"}
+
     def __init__(self):
         self.state = "idle"
         self.run_id = None
@@ -16,7 +18,6 @@ class WatchEngine:
         self.run_id = str(uuid.uuid4())
         self.revision += 1
         self.state = "starting"
-        # simulate prepare
         await asyncio.sleep(0)
         self.state = "watching"
         self._watching = True
@@ -34,16 +35,22 @@ class WatchEngine:
         self.revision += 1
         return self.revision
 
+    async def set_analyzing(self):
+        if self._watching:
+            self.state = "analyzing"
+
     async def handle_disconnect(self, recoverable=True):
         if not self._watching:
             return
         if recoverable:
             self.state = "recovering"
-            # exponential backoff capped at 15s
             backoff = min(15, 1 * (2 ** self._reconnect_attempts))
-            await asyncio.sleep(0)  # placeholder
+            await asyncio.sleep(0)
             self._reconnect_attempts += 1
             self.state = "watching"
         else:
             self.state = "error"
             self._watching = False
+
+    def is_valid_state(self):
+        return self.state in self.VALID_STATES

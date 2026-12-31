@@ -72,6 +72,15 @@ state after non-recoverable error
 PASS
 ```
 
+상태 머신 검증:
+```bash
+.venv/bin/python /tmp/test_watch_states.py
+```
+출력:
+```
+PASS
+```
+
 테스트:
 ```bash
 .venv/bin/python /tmp/test_camera_manager.py
