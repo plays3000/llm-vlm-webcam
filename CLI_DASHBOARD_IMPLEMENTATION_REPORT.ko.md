@@ -233,6 +233,22 @@ has_post: True
 PASS
 ```
 
+통합 검사:
+frontend/src/camera.ts는 /api 프록시를 사용함
+frontend/src/main.tsx는 기본 URL로 http://127.0.0.1:8000/v1 하드코딩 존재 → 완전 분리 미완료
+
+검증:
+```bash
+.venv/bin/python /tmp/test_w5_web_decoupling.py
+```
+출력:
+```
+has_api: True
+has_status: True
+has_post: True
+PASS
+```
+
 ## W6 긴 대화와 스트림
 SessionStore.load_limited 유지, provider SSE 파서 강화 유지
 
