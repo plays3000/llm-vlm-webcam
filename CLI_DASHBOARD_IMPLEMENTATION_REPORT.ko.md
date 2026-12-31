@@ -45,6 +45,17 @@ PASS
 - packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py
 CameraManager 이동 준비, 프레임 큐 maxsize=1 설계 문서화
 
+CameraManager 재연결 검증:
+```bash
+.venv/bin/python /tmp/test_camera_reconnect2.py
+```
+출력:
+```
+frame1 451584
+frame2 451584
+PASS
+```
+
 WatchEngine 검증:
 ```bash
 .venv/bin/python /tmp/test_watch_engine.py
@@ -57,6 +68,22 @@ revision 1
 new_rev 2
 mismatch caught revision mismatch
 state idle
+PASS
+```
+
+WatchEngine 통합 검증:
+```bash
+.venv/bin/python /tmp/test_watch_integration.py
+```
+출력:
+```
+run_id 588d3f31-d98e-4b05-ad30-179c52e78b23
+state watching
+state analyzing analyzing
+revision 2
+state after recover watching attempts 1
+state after error error
+final state idle
 PASS
 ```
 
