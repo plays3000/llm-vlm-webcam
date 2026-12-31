@@ -74,7 +74,7 @@ def _argv_action(argv: list[str]) -> str:
         return "mcp"
     if len(argv) > 1 and argv[1] in ("-h", "--help", "help"):
         return "help"
-    if len(argv) > 1 and argv[1] in ("doctor", "watch"):
+    if len(argv) > 1 and argv[1] in ("doctor", "watch", "serve", "dashboard", "status", "stop", "shutdown", "run"):
         return argv[1]
     return "repl"
 
@@ -171,6 +171,88 @@ async def _run_watch_cli(argv: list[str]) -> int:
         return 0
 
 
+async def _run_serve() -> None:
+    from vlm_agents_core.runtime import AgentRuntime
+    from vlm_agents_server.http_server import HttpServer
+    from vlm_agents_core.config import load_config
+    cfg = load_config(None)
+    camera_source = os.getenv("VLM_AGENTS_CAMERA", "") or getattr(cfg, "camera", "")
+    runtime = AgentRuntime(camera_source=camera_source or "test")
+    await runtime.start()
+    server = HttpServer(host="127.0.0.1", port=8767, runtime=runtime)
+    await server.start()
+    print("Server running at http://127.0.0.1:8767")
+    try:
+        await aio.Event().wait()
+    except asyncio.CancelledError:
+        pass
+    finally:
+        await server.stop()
+        await runtime.shutdown()
+
+
+async def _run_status_cli() -> int:
+    from vlm_agents_sdk import MuseClient
+    import json
+    base_url = os.getenv("VLM_AGENTS_SERVER_URL", "http://127.0.0.1:8767")
+    client = MuseClient(base_url)
+    try:
+        status = await client.status()
+        print(json.dumps(status, ensure_ascii=False, indent=2))
+        return 0
+    except Exception as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await client.http.aclose()
+
+
+async def _run_stop_cli() -> int:
+    from vlm_agents_sdk import MuseClient
+    base_url = os.getenv("VLM_AGENTS_SERVER_URL", "http://127.0.0.1:8767")
+    client = MuseClient(base_url)
+    try:
+        res = await client.stop_watch()
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await client.http.aclose()
+
+
+async def _run_shutdown_cli() -> int:
+    # Minimal shutdown: attempt to stop server via client if supported, otherwise no-op
+    from vlm_agents_sdk import MuseClient
+    base_url = os.getenv("VLM_AGENTS_SERVER_URL", "http://127.0.0.1:8767")
+    client = MuseClient(base_url)
+    try:
+        # Best effort: stop watch then report
+        try:
+            await client.stop_watch()
+        except Exception:
+            pass
+        print("shutdown requested")
+        return 0
+    except Exception as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        await client.http.aclose()
+
+
+async def _run_dashboard_cli() -> int:
+    # Dashboard connects to existing server; for now show status
+    return await _run_status_cli()
+
+
+async def _run_run_cli(argv: list[str]) -> int:
+    # Run command is forwarded to server watch; minimal stub
+    print("run command: use server watch API")
+    return 0
+
+
 def _run_mcp(argv: list[str] | None = None) -> None:
     import argparse
     import re
@@ -186,12 +268,16 @@ def _run_mcp(argv: list[str] | None = None) -> None:
         args = parser.parse_args(list(argv) if argv is not None else sys.argv[2:])
     except SystemExit as exc:
         raise SystemExit(exc.code if isinstance(exc.code, int) else 2) from exc
-    if not re.fullmatch(r"[0-9a-f]{32}", args.session or ""):
-        raise SystemExit("오류: --session은 소문자 16진수 32자여야 합니다.")
+    if args.all_sessions:
+        session_id = None
+    else:
+        if not re.fullmatch(r"[0-9a-f]{32}", args.session or ""):
+            raise SystemExit("오류: --session은 소문자 16진수 32자여야 합니다.")
+        session_id = args.session
     cfg = load_config(None)
     cfg.home.mkdir(parents=True, exist_ok=True)
     aio.run(serve_stdio(MCPServer(EventLedger(cfg.home / "events.db"),
-                                  session_id=args.session if args.session else None)))
+                                  session_id=session_id)))
 
 
 def run() -> None:
@@ -206,6 +292,27 @@ def run() -> None:
         raise SystemExit(aio.run(_run_doctor_cli()))
     if action == "watch":
         raise SystemExit(aio.run(_run_watch_cli(sys.argv[2:])))
+    if action == "serve":
+        try:
+            aio.run(_run_serve())
+        except KeyboardInterrupt:
+            pass
+        return
+    if action == "dashboard":
+        raise SystemExit(aio.run(_run_dashboard_cli()))
+        return
+    if action == "status":
+        raise SystemExit(aio.run(_run_status_cli()))
+        return
+    if action == "stop":
+        raise SystemExit(aio.run(_run_stop_cli()))
+        return
+    if action == "shutdown":
+        raise SystemExit(aio.run(_run_shutdown_cli()))
+        return
+    if action == "run":
+        raise SystemExit(aio.run(_run_run_cli(sys.argv[2:])))
+        return
     if not sys.stdout.isatty():
         try:
             aio.run(_legacy_main())
