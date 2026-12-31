@@ -10,11 +10,10 @@ class WatchEngine:
         self.run_id = None
         self.revision = 0
         self.rule = None
-        self._watching = False
         self._reconnect_attempts = 0
 
     async def start(self, rule=None):
-        if self._watching:
+        if self.state == "watching":
             return self.run_id
         self.run_id = str(uuid.uuid4())
         if rule is not None:
@@ -23,13 +22,11 @@ class WatchEngine:
         self.state = "starting"
         await asyncio.sleep(0)
         self.state = "watching"
-        self._watching = True
         self._reconnect_attempts = 0
         return self.run_id
 
     async def stop(self):
         self.state = "idle"
-        self._watching = False
         self.run_id = None
 
     async def update_rule(self, rule, expected_revision):
@@ -40,11 +37,11 @@ class WatchEngine:
         return self.revision
 
     async def set_analyzing(self):
-        if self._watching:
+        if self.state == "watching":
             self.state = "analyzing"
 
     async def handle_disconnect(self, recoverable=True):
-        if not self._watching:
+        if self.state != "watching":
             return
         if recoverable:
             self.state = "recovering"
@@ -54,7 +51,6 @@ class WatchEngine:
             self.state = "watching"
         else:
             self.state = "error"
-            self._watching = False
 
     def is_valid_state(self):
         return self.state in self.VALID_STATES
