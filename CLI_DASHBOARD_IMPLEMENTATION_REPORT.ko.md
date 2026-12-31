@@ -45,6 +45,21 @@ PASS
 - packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py
 CameraManager 이동 준비, 프레임 큐 maxsize=1 설계 문서화
 
+WatchEngine 검증:
+```bash
+.venv/bin/python /tmp/test_watch_engine.py
+```
+출력:
+```
+run_id1 8324a019-394e-401f-b05a-1c0a4361e9b7
+run_id2 same? True
+revision 1
+new_rev 2
+mismatch caught revision mismatch
+state idle
+PASS
+```
+
 테스트:
 ```bash
 .venv/bin/python /tmp/test_camera_manager.py
