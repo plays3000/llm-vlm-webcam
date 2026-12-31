@@ -65,9 +65,15 @@ class HttpServer:
         self.runner: web.AppRunner | None = None
         self.site: web.TCPSite | None = None
         self.app: web.Application | None = None
+        self._events: list[dict] = []
+        # ensure watch has rule attribute for sharing
+        if runtime and hasattr(runtime, 'watch'):
+            if not hasattr(runtime.watch, 'rule'):
+                runtime.watch.rule = None
 
     async def _create_app(self) -> web.Application:
         app = web.Application()
+        app.router.add_get('/health', self.handle_health)
         app.router.add_get('/api/status', self.handle_status)
         app.router.add_get('/api/watch/rule', self.handle_get_rule)
         app.router.add_put('/api/watch/rule', self.handle_put_rule)
@@ -78,6 +84,9 @@ class HttpServer:
         app.router.add_get('/api/camera/preview', self.handle_preview)
         return app
 
+    async def handle_health(self, request):
+        return web.json_response({"status": "ok"})
+    
     async def handle_status(self, request):
         if self.runtime:
             status = self.runtime.get_status()
@@ -88,8 +97,8 @@ class HttpServer:
     async def handle_get_rule(self, request):
         if self.runtime and hasattr(self.runtime, 'watch'):
             rev = self.runtime.watch.revision
-            # rule placeholder
-            return web.json_response({"revision": rev, "rule": None})
+            rule = getattr(self.runtime.watch, 'rule', None)
+            return web.json_response({"revision": rev, "rule": rule})
         return web.json_response({"revision": 0, "rule": None})
 
     async def handle_put_rule(self, request):
@@ -102,6 +111,8 @@ class HttpServer:
             expected = data.get("expected_revision")
             try:
                 new_rev = await self.runtime.watch.update_rule(rule, expected_revision=expected if expected is not None else self.runtime.watch.revision)
+                self.runtime.watch.rule = rule
+                self._events.append({"type": "rule_updated", "revision": new_rev, "rule": rule})
                 return web.json_response({"revision": new_rev, "rule": rule})
             except Exception as e:
                 return web.json_response({"error": str(e)}, status=409)
@@ -110,17 +121,22 @@ class HttpServer:
     async def handle_start(self, request):
         if self.runtime:
             res = await self.runtime.start_watch()
+            self._events.append({"type": "watch_started", "run_id": res.get("run_id"), "status": res.get("status")})
             return web.json_response(res, status=202)
         return web.json_response({"run_id": "test-run", "status": "started"}, status=202)
 
     async def handle_stop(self, request):
         if self.runtime:
             res = await self.runtime.stop_watch()
+            self._events.append({"type": "watch_stopped", "status": res.get("status")})
             return web.json_response(res)
         return web.json_response({"status": "stopped"})
 
     async def handle_events(self, request):
-        return web.json_response([])
+        # Optionally filter by after_id param
+        after = request.query.get('after_id')
+        # Simple implementation returns all events
+        return web.json_response(self._events)
 
     async def handle_stream(self, request):
         resp = web.StreamResponse(status=200, reason='OK', headers={'Content-Type': 'text/event-stream'})

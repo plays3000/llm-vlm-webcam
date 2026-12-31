@@ -9,6 +9,7 @@ class WatchEngine:
         self.state = "idle"
         self.run_id = None
         self.revision = 0
+        self.rule = None
         self._watching = False
         self._reconnect_attempts = 0
 
@@ -16,6 +17,8 @@ class WatchEngine:
         if self._watching:
             return self.run_id
         self.run_id = str(uuid.uuid4())
+        if rule is not None:
+            self.rule = rule
         self.revision += 1
         self.state = "starting"
         await asyncio.sleep(0)
@@ -32,6 +35,7 @@ class WatchEngine:
     async def update_rule(self, rule, expected_revision):
         if expected_revision != self.revision:
             raise ValueError("revision mismatch")
+        self.rule = rule
         self.revision += 1
         return self.revision
 
