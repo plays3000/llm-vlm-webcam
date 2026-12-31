@@ -58,9 +58,10 @@ def serve(handlers: ApiHandlers, host: str = "127.0.0.1", port: int = 8767) -> T
 
 
 class HttpServer:
-    def __init__(self, host="127.0.0.1", port=8767):
+    def __init__(self, host="127.0.0.1", port=8767, runtime=None):
         self.host = host
         self.port = port
+        self.runtime = runtime
         self.runner: web.AppRunner | None = None
         self.site: web.TCPSite | None = None
         self.app: web.Application | None = None
@@ -78,9 +79,17 @@ class HttpServer:
         return app
 
     async def handle_status(self, request):
-        return web.json_response({"status": "ok", "server": "vlm-agents"})
+        if self.runtime:
+            status = self.runtime.get_status()
+        else:
+            status = {"status": "ok", "server": "vlm-agents"}
+        return web.json_response(status)
 
     async def handle_get_rule(self, request):
+        if self.runtime and hasattr(self.runtime, 'watch'):
+            rev = self.runtime.watch.revision
+            # rule placeholder
+            return web.json_response({"revision": rev, "rule": None})
         return web.json_response({"revision": 0, "rule": None})
 
     async def handle_put_rule(self, request):
@@ -88,12 +97,26 @@ class HttpServer:
             data = await request.json()
         except Exception:
             return web.json_response({"error": "invalid json"}, status=400)
+        if self.runtime and hasattr(self.runtime, 'watch'):
+            rule = data.get("rule")
+            expected = data.get("expected_revision")
+            try:
+                new_rev = await self.runtime.watch.update_rule(rule, expected_revision=expected if expected is not None else self.runtime.watch.revision)
+                return web.json_response({"revision": new_rev, "rule": rule})
+            except Exception as e:
+                return web.json_response({"error": str(e)}, status=409)
         return web.json_response({"revision": 1, "rule": data.get("rule")})
 
     async def handle_start(self, request):
+        if self.runtime:
+            res = await self.runtime.start_watch()
+            return web.json_response(res, status=202)
         return web.json_response({"run_id": "test-run", "status": "started"}, status=202)
 
     async def handle_stop(self, request):
+        if self.runtime:
+            res = await self.runtime.stop_watch()
+            return web.json_response(res)
         return web.json_response({"status": "stopped"})
 
     async def handle_events(self, request):

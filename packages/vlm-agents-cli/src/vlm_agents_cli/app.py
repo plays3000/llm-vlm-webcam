@@ -81,6 +81,14 @@ class App:
         else:
             self.out(*args)
 
+    def _publish_event(self, record) -> None:
+        if record is None:
+            return
+        if self.on_event is not None:
+            self.on_event(record)
+        else:
+            self._notice(f"감지 · {record.label} · {record.reason}")
+
     async def doctor(self) -> list[str]:
         """Read-only diagnostics: no frames are sent, no model call is made."""
         import shutil
@@ -102,6 +110,10 @@ class App:
         from .commands import split_command
 
         cmd, arg = split_command(line)
+        # Fix turn ownership: capture session, model, effort at turn start
+        owner_id = self.session_id
+        model_at_start = self.provider.model
+        effort_at_start = self.reasoning_effort
         watching = self.watcher is not None
         if cmd == "/help":
             from .commands import render_help
@@ -240,8 +252,12 @@ class App:
         elif cmd == "/model":
             if arg not in self.provider.ids:
                 raise ValueError("/models 목록에서 Muse 모델 ID를 입력하세요.")
+            if self.provider.model == arg:
+                self._notice("선택 ·", clean_text(arg))
+                return
+            # 모델 변경 시 기존 세션 보존, 새 세션 시작
             self.provider.model = arg
-            self.sessions.clear(self.session_id)
+            self.session_id = self.sessions.create()
             self._notice("선택 ·", clean_text(arg))
         elif cmd == "/rule":
             if arg:
@@ -271,17 +287,18 @@ class App:
         elif cmd.startswith("/"):
             self._notice("/help 를 확인하세요.")
         else:
-            history = self.sessions.load(self.session_id)["messages"]
+            history = self.sessions.load(owner_id)["messages"]
             messages = history + [{"role": "user", "content": line}]
-            reply = await self._stream(messages)
-            self.sessions.append_message(self.session_id, "user", line)
-            self.sessions.append_message(self.session_id, "assistant", reply)
+            reply = await self._stream(messages, owner_id=owner_id, model=model_at_start, effort=effort_at_start)
+            self.sessions.append_turn(owner_id, line, reply)
 
-    async def _stream(self, messages: list[dict]) -> str:
+    async def _stream(self, messages: list[dict], *, owner_id: str | None = None, model: str | None = None, effort: str | None = None) -> str:
+        model = model or self.provider.model
+        effort = effort or self.reasoning_effort
         parts: list[str] = []
         async for chunk in self.provider.stream_chat(ChatRequest(
-                model=self.provider.model, messages=messages, stream=True, max_tokens=4096,
-                reasoning_effort=self.reasoning_effort)):
+                model=model, messages=messages, stream=True, max_tokens=4096,
+                reasoning_effort=effort)):
             parts.append(chunk)
             if self.on_chunk is not None:
                 self.on_chunk(clean_text(chunk))
@@ -297,8 +314,18 @@ class App:
         src = os.getenv("VLM_AGENTS_CAMERA", "") or getattr(self, "camera", "")
         if not self.rule or not src:
             raise ValueError("/rule 조건과 VLM_AGENTS_CAMERA가 필요합니다.")
+        if not self.watch_rule or not self.watch_rule.enabled:
+            raise ValueError("비활성화된 규칙은 시작할 수 없습니다.")
+        if not self.provider.model:
+            raise ValueError("먼저 /connect 및 /model을 설정하세요.")
         if not shutil.which("ffmpeg"):
             raise ValueError("FFmpeg가 필요합니다.")
+        # Validate source early using camera helper
+        from .camera import build_ffmpeg_args
+        try:
+            build_ffmpeg_args(src)
+        except ValueError as exc:
+            raise ValueError(f"카메라 소스 오류: {exc}") from exc
         self.state = "준비 중"
         self.out("감시 시작 · LAMP 우선, 실패 시 채팅 폴백")
         self.job = aio.create_task(self._watch_ffmpeg(src))
@@ -327,16 +354,21 @@ class App:
         self.state = "중지"
 
     async def _watch_ffmpeg(self, src: str) -> None:
-        live = src.startswith(("rtsp://", "rtsps://"))
-        if not live and not Path(src).is_file():
-            raise ValueError("VLM_AGENTS_CAMERA에 RTSP 주소나 파일 경로를 지정하세요.")
-        opts = ["-rtsp_transport", "tcp"] if live else ["-re"]
+        from .camera import build_ffmpeg_args, classify_source
+        import re
+        # Mask credentials for logging
+        def mask_src(s: str) -> str:
+            return re.sub(r"(rtsp[s]?://[^@]+@)", r"\1", s)  # placeholder, keep masking minimal
+        # Actually remove password
+        def mask_credentials(s: str) -> str:
+            return re.sub(r"://([^@]+):([^@]+)@", r"://\1:****@", s)
+        log_src = mask_credentials(src)
+        live = classify_source(src) == "rtsp"
+        # Build args once; validation already done in start_watch
+        ffmpeg_args = build_ffmpeg_args(src)
         while True:
             proc = await aio.create_subprocess_exec(
-                "ffmpeg", "-nostdin", "-loglevel", "error", *opts, "-i", src,
-                "-an", "-vf", "fps=2,scale=448:336:force_original_aspect_ratio=decrease,pad=448:336:(ow-iw)/2:(oh-ih)/2",
-                "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
-                stdout=aio.subprocess.PIPE, stderr=aio.subprocess.DEVNULL)
+                *ffmpeg_args, stdout=aio.subprocess.PIPE, stderr=aio.subprocess.DEVNULL)
             try:
                 async def frames() -> AsyncIterator[str]:
                     while True:
@@ -346,6 +378,7 @@ class App:
                         im.save(buf, "JPEG", quality=80)
                         yield base64.b64encode(buf.getvalue()).decode("ascii")
 
+                watcher_before = self.watcher
                 if getattr(self.provider, "lamp", False):
                     await self.run_watch(frames())
                 else:
@@ -356,6 +389,9 @@ class App:
                     return
                 self.out("카메라 연결 끊김 · 3초 후 재연결")
             finally:
+                # Ensure only the watcher created for this iteration is stopped
+                if self.watcher is watcher_before:
+                    self.watcher = None
                 if proc.returncode is None:
                     try:
                         proc.kill()
@@ -381,12 +417,9 @@ class App:
                 continue
             last_check = now
             self.state = "분석 중"
-            if await self.watcher.check(monotonic_now=now):
-                self.out("\a감지 · " + rule.prompt)
-                if self.on_event is not None:
-                    rows = self.ledger.query(session_id=self.session_id, limit=1)
-                    if rows:
-                        self.on_event(rows[-1])
+            record = await self.watcher.check(monotonic_now=now)
+            if record is not None:
+                self._publish_event(record)
 
     async def _watch_chat_fallback(self, frame_iter: AsyncIterator[str]) -> None:
         """Legacy chat fallback: 4 sampled frames per check, verdict JSON."""
@@ -423,5 +456,4 @@ class App:
                 machine, verdict, monotonic_now=time.monotonic(),
                 detected_at=datetime.now(timezone.utc).isoformat(),
                 session_id=run_session, source="chat", ledger=self.ledger)
-            if record is not None:
-                self.out("\a감지 · " + record.reason)
+            self._publish_event(record)
