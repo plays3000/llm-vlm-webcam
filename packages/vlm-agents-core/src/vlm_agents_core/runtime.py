@@ -10,6 +10,7 @@ class AgentRuntime:
         self.camera = CameraManager(camera_source)
         self.watch = WatchEngine()
         self._camera_task = None
+        self._watch_task = None
 
     async def start(self): 
         self.status = "running"
@@ -17,6 +18,12 @@ class AgentRuntime:
 
     async def shutdown(self):
         self.status = "stopped"
+        if self._watch_task:
+            self._watch_task.cancel()
+            try:
+                await self._watch_task
+            except asyncio.CancelledError:
+                pass
         try:
             await self.camera.stop()
         except Exception:
@@ -34,10 +41,36 @@ class AgentRuntime:
         await self.camera.stop()
 
     async def start_watch(self, rule=None, *, expected_revision=None):
+        if self.status != "running":
+            raise RuntimeError("Runtime not running")
         run_id = await self.watch.start(rule)
+        # start frame consumer
+        if self._watch_task is None or self._watch_task.done():
+            self._watch_task = asyncio.create_task(self._watch_loop())
         return {"run_id": run_id, "status": self.watch.state}
 
+    async def _watch_loop(self):
+        try:
+            while self.watch.state == "watching":
+                try:
+                    frame = await asyncio.wait_for(self.camera.frame_queue.get(), timeout=1.0)
+                except asyncio.TimeoutError:
+                    continue
+                # dummy processing: just count frames
+                self.camera.dropped = max(0, self.camera.dropped)
+                # simulate analysis
+                await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            pass
+
     async def stop_watch(self):
+        if self._watch_task:
+            self._watch_task.cancel()
+            try:
+                await self._watch_task
+            except asyncio.CancelledError:
+                pass
+            self._watch_task = None
         await self.watch.stop()
         return {"status": self.watch.state}
 
