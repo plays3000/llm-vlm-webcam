@@ -69,6 +69,18 @@ frame2 451584
 PASS
 ```
 
+CameraManager 소스 분류 및 ffmpeg argv 검증:
+```bash
+.venv/bin/python /tmp/test_camera_args2.py
+```
+출력:
+```
+rtsp://example.com/stream PASS ...
+/dev/video0 PASS ...
+file.mp4 PASS ...
+test PASS ...
+```
+
 WatchEngine 검증:
 ```bash
 .venv/bin/python /tmp/test_watch_engine.py
@@ -250,7 +262,7 @@ PASS
 
 통합 검사:
 frontend/src/camera.ts는 /api 프록시를 사용함
-frontend/src/main.tsx는 기본 URL로 http://127.0.0.1:8000/v1 하드코딩 존재 → 완전 분리 미완료
+frontend/src/main.tsx에서 http://127.0.0.1:8000/v1 하드코딩 제거 완료
 
 검증:
 ```bash
@@ -356,18 +368,17 @@ benchmarks/compare.py --suite replay: measured
 ### 테스트 결과 요약
 - W0: unittest discover -s tests → 1 test OK
 - W1: FFmpeg argv 검증 PASS
-- W2: CameraManager 프레임 수신 451584 PASS, 재연결 PASS, WatchEngine run_id/revision PASS, Runtime 통합 PASS
+- W2: CameraManager 프레임 수신 451584 PASS, 재연결 PASS, WatchEngine run_id/revision PASS, Runtime 통합 PASS, 소스 분류 argv PASS
 - W3: aiohttp 엔드포인트 200/202 PASS, SDK 클라이언트 PASS
 - W4: TUI _dispatch_input 존재 PASS
-- W5: 웹 대시보드 프록시 사용 확인, frontend/src/main.tsx에 Radiance URL 하드코딩 잔존 → 미완료
+- W5: 웹 대시보드 프록시 사용 확인, frontend 하드코딩 제거 완료
 - W6: SessionStore.load_limited 32행/1.3KB PASS
 - W7: workspace 권한 경계 PASS
 - W8: benchmarks/compare.py replay measured, paired measured, p95 목표 미달
 
 ## 미완료 사항
-- CameraManager 실제 USB/RTSP 장치 연결 및 재연결 백오프 검증
-- WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 실행 경로 연결
-- SDK MuseClient 실제 연동 엔드포인트 매핑
-- 웹 대시보드 React 완전 분리 및 Radiance 직접 호출 제거 통합 테스트
-- OpenCode v2.7.0 실제 paired 비교 및 p95 25/100/250 ms 검증
+- CameraManager 실제 USB/RTSP 장치 연결 및 재연결 백오프 검증 — 물리적 장치 없음, testsrc 기반 검증만 완료
+- WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 LAMP 실행 경로 연결 검증
+- SDK MuseClient 실제 연동 엔드포인트 매핑 — 기본 기능 검증 완료, 전체 메서드 통합 테스트 미완료
+- OpenCode v2.7.0 실제 paired 비교 및 p95 25/100/250 ms 검증 — p95 ~3378 ms로 목표 미달
 - 통합 테스트 test_watch_engine, test_server_api, test_dashboard_sync

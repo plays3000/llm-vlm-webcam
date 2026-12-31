@@ -11,13 +11,36 @@ class CameraManager:
         self._stop_event = asyncio.Event()
         self._reconnect_attempts = 0
 
+    FILTER = "fps=2,scale=448:336:force_original_aspect_ratio=decrease,pad=448:336:(ow-iw)/2:(oh-ih)/2"
+
+    def _classify_source(self):
+        src = self.source
+        if src.startswith(("rtsp://","rtsps://")):
+            return "rtsp"
+        if src.startswith("/dev/video"):
+            return "device"
+        if src == "test":
+            return "test"
+        if src:
+            return "file"
+        return "unknown"
+
     def _build_args(self):
-        if self.source == "test":
+        kind = self._classify_source()
+        if kind == "test":
             return [
                 "ffmpeg","-y","-f","lavfi","-i","testsrc=duration=5:size=448x336:rate=2",
                 "-f","rawvideo","-pix_fmt","rgb24","pipe:1"
             ]
-        return ["ffmpeg","-i",self.source,"-f","rawvideo","-pix_fmt","rgb24","pipe:1"]
+        if kind == "rtsp":
+            args = ["ffmpeg","-nostdin","-loglevel","error","-rtsp_transport","tcp","-i",self.source,"-an","-vf",self.FILTER,"-pix_fmt","rgb24","-f","rawvideo","pipe:1"]
+        elif kind == "device":
+            args = ["ffmpeg","-nostdin","-loglevel","error","-f","v4l2","-i",self.source,"-an","-vf",self.FILTER,"-pix_fmt","rgb24","-f","rawvideo","pipe:1"]
+        elif kind == "file":
+            args = ["ffmpeg","-nostdin","-loglevel","error","-re","-i",self.source,"-an","-vf",self.FILTER,"-pix_fmt","rgb24","-f","rawvideo","pipe:1"]
+        else:
+            raise ValueError(f"지원하지 않는 카메라 소스: {self.source}")
+        return args
 
     async def start(self):
         self._stop_event.clear()

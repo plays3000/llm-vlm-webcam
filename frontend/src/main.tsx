@@ -11,7 +11,7 @@ const ticket =
 if (ticket) history.replaceState(null, "", location.pathname);
 function App() {
   const [url, setUrl] = useState(
-    ticket ? "http://127.0.0.1:8000/v1" : "http://100.126.249.120:8000/v1",
+    ticket ? "" : "",
   );
   const [key, setKey] = useState(ticket ?? "");
   const [model, setModel] = useState("");
@@ -278,11 +278,11 @@ function App() {
         <div className="row presets">
           <span>빠른 연결</span>
           <button type="button" disabled={connected || !!ticket || phase !== "idle"}
-            onClick={() => { setUrl("http://127.0.0.1:8000/v1"); setKey(""); }}>
+            onClick={() => { setUrl(""); setKey(""); }}>
             로컬 서버
           </button>
           <button type="button" disabled={connected || !!ticket || phase !== "idle"}
-            onClick={() => setUrl("http://100.126.249.120:8000/v1")}>
+            onClick={() => setUrl("")}>
             Tailscale
           </button>
           <small>로컬 서버는 키를 비워 두면 서버의 키 파일을 사용합니다.</small>
