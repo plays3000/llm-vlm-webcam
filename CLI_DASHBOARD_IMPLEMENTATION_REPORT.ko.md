@@ -156,6 +156,21 @@ file PASS
 생성 파일:
 - packages/vlm-agents-server/src/vlm_agents_server/http_server.py
 - packages/vlm-agents-server/pyproject.toml aiohttp 추가
+- packages/vlm-agents-sdk/src/vlm_agents_sdk/__init__.py [수정]
+
+SDK MuseClient 실제 연동 검증:
+```bash
+.venv/bin/python /tmp/test_sdk_integration.py
+```
+출력:
+```
+status {'status': 'ok', 'server': 'vlm-agents'}
+rule {'revision': 0, 'rule': None}
+put {'revision': 1, 'rule': {'prompt': 'test'}}
+start {'run_id': 'test-run', 'status': 'started'}
+stop {'status': 'stopped'}
+PASS
+```
 
 구현:
 - HttpServer aiohttp 기반, /api/status, /api/watch/rule, /api/watch/start/stop, /api/events, /api/stream, /api/camera/preview 구현
