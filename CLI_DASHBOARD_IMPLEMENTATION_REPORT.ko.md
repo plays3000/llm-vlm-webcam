@@ -123,6 +123,19 @@ PASS
 ## W7 workspace 도구
 workspace_tools.py 생성 완료, 경로 정책 적용
 
+검증:
+```bash
+.venv/bin/python /tmp/test_w7_workspace_permission.py
+```
+출력:
+```
+resolve ok True
+outside blocked 범위 밖 경로
+git blocked 차단된 경로
+glob count 100 truncated True
+PASS
+```
+
 ## W8 통합·성능
 benchmarks/compare.py 실측 완료
 TTFB 1939 ms, 총 2141 ms
