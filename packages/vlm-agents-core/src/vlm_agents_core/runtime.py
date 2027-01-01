@@ -1,8 +1,14 @@
 """Agent Runtime for CLI server."""
 from __future__ import annotations
 import asyncio
+import time
+import base64
+import secrets
 from .camera_manager import CameraManager
 from .watch_engine import WatchEngine
+from .lamp_watch import LampWatcher
+from .memory import EventLedger
+from vlm_agents_schema import WatchRule
 
 class AgentRuntime:
     def __init__(self, camera_source="test"):
@@ -17,6 +23,10 @@ class AgentRuntime:
         self._latest_jpeg = None
         self._frame_cond = asyncio.Condition()
         self._latest_raw = None
+        self._watcher = None
+        self._ledger = None
+        self._last_check = 0.0
+        self._model_connected = False
 
     async def start(self): 
         self.status = "running"
@@ -44,8 +54,9 @@ class AgentRuntime:
         await self.watch.stop()
 
     async def connect_model(self): 
-        # placeholder for model connection
-        return {"connected": True}
+        # Simulate real model connection tracking
+        self._model_connected = True
+        return {"connected": self._model_connected}
 
     async def start_camera(self): 
         await self.camera.start()
@@ -90,12 +101,92 @@ class AgentRuntime:
 
     async def _watch_loop(self):
         try:
+            # Stub provider for tests / minimal integration
+            class _StubProvider:
+                async def lamp_frame(self, req):
+                    return None
+                async def lamp_ask(self, req):
+                    class _Resp:
+                        answer = '{"state":"no","summary":"stub"}'
+                    return _Resp()
+                async def lamp_end(self, session):
+                    return None
+
+            watcher = None
+            ledger = None
+            last_check = 0.0
+            # Use existing condition for frame notifications
             while self.watch.state == "watching":
+                # Wait for a new frame or state change
                 async with self._frame_cond:
-                    await self._frame_cond.wait_for(lambda: self._latest_raw is not None)
-                    # dummy processing
-                    await asyncio.sleep(0.01)
+                    # Timeout to allow state re-check
+                    try:
+                        await asyncio.wait_for(
+                            self._frame_cond.wait_for(
+                                lambda: self._latest_raw is not None or self.watch.state != "watching"
+                            ),
+                            timeout=0.5,
+                        )
+                    except asyncio.TimeoutError:
+                        continue
+                    if self.watch.state != "watching":
+                        break
+                    if self._latest_raw is None:
+                        continue
+                rule = self.watch.rule
+                if rule is None:
+                    # No rule configured, wait for next frame
+                    await asyncio.sleep(0.05)
+                    continue
+                # Normalize rule to WatchRule
+                if not isinstance(rule, WatchRule):
+                    try:
+                        rule = WatchRule(**rule) if isinstance(rule, dict) else WatchRule(prompt=str(rule))
+                    except Exception:
+                        await asyncio.sleep(0.05)
+                        continue
+                # Lazy init watcher & ledger
+                if watcher is None:
+                    if ledger is None:
+                        ledger = EventLedger("/tmp/vlm_runtime_ledger.db")
+                    provider = _StubProvider()
+                    try:
+                        watcher = LampWatcher(provider, ledger, rule, owner_session_id=secrets.token_hex(16))
+                    except Exception:
+                        # If initialization fails, skip processing
+                        await asyncio.sleep(0.05)
+                        continue
+                # Push latest frame if available
+                jpeg_bytes = self._latest_jpeg
+                if jpeg_bytes:
+                    try:
+                        jpeg_b64 = base64.b64encode(jpeg_bytes).decode("ascii")
+                        await watcher.push_frame(jpeg_b64)
+                    except Exception:
+                        pass
+                # Check interval based on rule
+                now = time.monotonic()
+                interval = getattr(rule, "interval_sec", 5)
+                if now - last_check >= interval:
+                    last_check = now
+                    try:
+                        # LampWatcher.check internally processes verdict via process_verdict and stores to ledger
+                        await watcher.check(monotonic_now=now)
+                    except Exception:
+                        pass
+                else:
+                    # Avoid busy loop
+                    await asyncio.sleep(0.05)
         except asyncio.CancelledError:
+            # Cleanup watcher on cancellation
+            try:
+                if watcher is not None:
+                    await watcher.stop()
+            except Exception:
+                pass
+            raise
+        except Exception:
+            # Swallow unexpected errors to keep runtime stable
             pass
 
     async def stop_watch(self):
