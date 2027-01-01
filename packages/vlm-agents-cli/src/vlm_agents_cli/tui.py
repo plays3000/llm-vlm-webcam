@@ -172,74 +172,26 @@ async def _run_watch_cli(argv: list[str]) -> int:
 
 
 async def _run_serve() -> None:
-    from vlm_agents_core.runtime import AgentRuntime
-    from vlm_agents_server.http_server import HttpServer
-    from vlm_agents_core.config import load_config
-    cfg = load_config(None)
-    camera_source = os.getenv("VLM_AGENTS_CAMERA", "") or getattr(cfg, "camera", "")
-    runtime = AgentRuntime(camera_source=camera_source or "test")
-    await runtime.start()
-    server = HttpServer(host="127.0.0.1", port=8767, runtime=runtime)
-    await server.start()
-    print("Server running at http://127.0.0.1:8767")
-    try:
-        await aio.Event().wait()
-    except asyncio.CancelledError:
-        pass
-    finally:
-        await server.stop()
-        await runtime.shutdown()
+    from .server_commands import serve
+    await serve()
 
 
 async def _run_status_cli() -> int:
-    from vlm_agents_sdk import MuseClient
-    import json
-    base_url = os.getenv("VLM_AGENTS_SERVER_URL", "http://127.0.0.1:8767")
-    client = MuseClient(base_url)
-    try:
-        status = await client.status()
-        print(json.dumps(status, ensure_ascii=False, indent=2))
-        return 0
-    except Exception as exc:
-        print(f"오류: {exc}", file=sys.stderr)
-        return 1
-    finally:
-        await client.http.aclose()
+    from .server_commands import status
+    await status()
+    return 0
 
 
 async def _run_stop_cli() -> int:
-    from vlm_agents_sdk import MuseClient
-    base_url = os.getenv("VLM_AGENTS_SERVER_URL", "http://127.0.0.1:8767")
-    client = MuseClient(base_url)
-    try:
-        res = await client.stop_watch()
-        print(json.dumps(res, ensure_ascii=False))
-        return 0
-    except Exception as exc:
-        print(f"오류: {exc}", file=sys.stderr)
-        return 1
-    finally:
-        await client.http.aclose()
+    from .server_commands import stop
+    await stop()
+    return 0
 
 
 async def _run_shutdown_cli() -> int:
-    # Minimal shutdown: attempt to stop server via client if supported, otherwise no-op
-    from vlm_agents_sdk import MuseClient
-    base_url = os.getenv("VLM_AGENTS_SERVER_URL", "http://127.0.0.1:8767")
-    client = MuseClient(base_url)
-    try:
-        # Best effort: stop watch then report
-        try:
-            await client.stop_watch()
-        except Exception:
-            pass
-        print("shutdown requested")
-        return 0
-    except Exception as exc:
-        print(f"오류: {exc}", file=sys.stderr)
-        return 1
-    finally:
-        await client.http.aclose()
+    from .server_commands import shutdown
+    await shutdown()
+    return 0
 
 
 async def _run_dashboard_cli() -> int:
