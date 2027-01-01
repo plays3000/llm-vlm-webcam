@@ -125,6 +125,9 @@ class RadianceProvider:
             if "text/event-stream" in r.headers.get("content-type", ""):
                 chunks: list[str] = []
                 async for line in r.aiter_lines():
+                    line = line.strip()
+                    if not line or line.startswith(":"):
+                        continue
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
@@ -132,7 +135,10 @@ class RadianceProvider:
                         break
                     if not data:
                         continue
-                    obj = json.loads(data)
+                    try:
+                        obj = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
                     if "error" in obj:
                         raise ValueError("스트리밍 오류")
                     for c in obj.get("choices") or []:
@@ -162,6 +168,9 @@ class RadianceProvider:
                     yield json.loads(await r.aread())["choices"][0]["message"]["content"]
                     return
                 async for line in r.aiter_lines():
+                    line = line.strip()
+                    if not line or line.startswith(":"):
+                        continue
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
@@ -169,7 +178,10 @@ class RadianceProvider:
                         break
                     if not data:
                         continue
-                    obj = json.loads(data)
+                    try:
+                        obj = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
                     if "error" in obj:
                         raise ValueError("스트리밍 오류")
                     for c in obj.get("choices") or []:

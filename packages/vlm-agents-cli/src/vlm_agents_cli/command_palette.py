@@ -6,7 +6,7 @@ from textual.binding import Binding
 from textual.screen import ModalScreen
 from textual.widgets import Input, ListItem, ListView, Static
 
-from .commands import matching_commands
+from .commands import BY_NAME, matching_commands
 
 COMMANDS = [(c.usage, c.summary) for c in matching_commands("")]
 
@@ -44,7 +44,32 @@ class CommandPalette(ModalScreen):
                 await view.append(item)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        self.dismiss(event.value.strip() or None)
+        query = event.value.strip()
+        if not query:
+            self.dismiss(None)
+            return
+        # Exact command name / alias match
+        spec = BY_NAME.get(query)
+        if spec:
+            self.dismiss(spec.name)
+            return
+        # Try matching without leading slash for convenience
+        spec = BY_NAME.get(query if query.startswith("/") else "/" + query)
+        if spec:
+            self.dismiss(spec.name)
+            return
+        # Fallback to first fuzzy match – return name only, no free text
+        matches = matching_commands(query)
+        if matches:
+            # If only one match, accept it
+            if len(matches) == 1:
+                self.dismiss(matches[0].name)
+                return
+            # Multiple matches: do not submit free text, keep palette open
+            self.dismiss(None)
+            return
+        # No match → keep palette open
+        self.dismiss(None)
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         view = self.query_one("#palette-list", ListView)

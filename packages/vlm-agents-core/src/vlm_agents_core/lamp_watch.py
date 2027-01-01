@@ -38,7 +38,7 @@ class LampWatcher:
             LampFrameRequest(session=self.session, jpeg=jpeg_b64))
         return self.last_stats
 
-    async def check(self, *, monotonic_now: float | None = None) -> bool:
+    async def check(self, *, monotonic_now: float | None = None):
         monotonic_now = time.monotonic() if monotonic_now is None else monotonic_now
         wall_now = time.time()
         result = await self.provider.lamp_ask(LampAskRequest(
@@ -54,7 +54,7 @@ class LampWatcher:
             self.machine, verdict, monotonic_now=monotonic_now,
             detected_at=datetime.fromtimestamp(wall_now, tz=timezone.utc).isoformat(),
             session_id=self.owner_session_id, source="lamp", ledger=self.ledger)
-        return record is not None
+        return record
 
     async def stop(self) -> None:
         await self.provider.lamp_end(self.session)

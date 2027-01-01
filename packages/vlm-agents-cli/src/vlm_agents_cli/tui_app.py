@@ -5,6 +5,7 @@ multi-line composer pinned to the bottom, persistent status line.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from collections import deque
@@ -45,7 +46,8 @@ class VlmAgentsApp(TextualApp):
         self._sidebar_explicit: bool | None = None
         self._collapsed: set[str] = set()
         self._busy = False
-        self._queue: deque[str] = deque()
+        self._queue: deque[dict] = deque()
+        self._current_turn_task: asyncio.Task | None = None
 
     def compose(self) -> ComposeResult:
         yield Static(id="status-header")
@@ -70,6 +72,7 @@ class VlmAgentsApp(TextualApp):
         self._refresh()
         # DataTables are focusable by default; keep keyboard focus on the composer.
         self.query_one("#input").focus()
+        self.run_worker(self._queue_worker_loop(), name="queue_worker", exclusive=False)
 
     def _welcome(self) -> None:
         chat = self.query_one(ChatView)
@@ -122,6 +125,46 @@ class VlmAgentsApp(TextualApp):
         self.query_one(WatchPanel).refresh_from(rule=self.agent.rule, state=self.agent.state)
         self.query_one(SessionPanel).refresh_from(self.agent.sessions, current=self.agent.session_id)
 
+    async def _queue_worker_loop(self) -> None:
+        while True:
+            if not self._queue:
+                await asyncio.sleep(0.05)
+                continue
+            # Enforce max 8 items
+            while len(self._queue) > 8:
+                dropped = self._queue.popleft()
+                self.query_one(ChatView).append_system(f"대기열 초과, 입력 버림: {dropped['text'][:30]}")
+            item = self._queue.popleft()
+            self._current_turn_task = asyncio.create_task(self._process_item(item))
+            try:
+                await self._current_turn_task
+            except asyncio.CancelledError:
+                self.query_one(ChatView).append_system("턴이 취소되었습니다")
+            finally:
+                self._current_turn_task = None
+                self._refresh()
+
+    async def _process_item(self, item: dict) -> None:
+        line = item["text"]
+        chat = self.query_one(ChatView)
+        if not line.startswith("/"):
+            chat.append_user(line)
+        self.query_one(StatusBar).set_busy(True)
+        self.agent.on_chunk = chat.stream_chunk
+        self.agent.on_notice = chat.append_system
+        try:
+            await self.agent.command(line)
+        except asyncio.CancelledError:
+            # Cancellation is handled by task cancellation
+            raise
+        except Exception as exc:  # noqa: BLE001
+            chat.append_system("오류 · " + error_text(exc))
+        finally:
+            self.agent.on_chunk = None
+            self.agent.on_notice = None
+            chat.flush()
+            self.query_one(StatusBar).set_busy(False)
+
     async def on_composer_submitted(self, event: ComposerSubmitted) -> None:
         line = event.text.strip()
         if not line:
@@ -133,18 +176,35 @@ class VlmAgentsApp(TextualApp):
             self.exit()
             return
         first, rest = split_command(line)
+        # Immediate UI commands
         if first == "/reasoning" and not rest:
-            self.push_screen(ReasoningDialog(self.agent.reasoning_effort),
-                             self._apply_reasoning)
+            self.push_screen(ReasoningDialog(self.agent.reasoning_effort), self._apply_reasoning)
             return
         if first == "/help":
             self.push_screen(HelpDialog(query=rest))
             return
-        if self._busy:
-            self._queue.append(line)
-            self.query_one(ChatView).append_system(f"대기열에 추가됨 ({len(self._queue)}건)")
+        if first == "/cancel":
+            if self._current_turn_task and not self._current_turn_task.done():
+                self._current_turn_task.cancel()
+                self.query_one(ChatView).append_system("현재 턴 취소됨")
+            else:
+                self.query_one(ChatView).append_system("취소할 턴이 없습니다")
             return
-        await self._run_line(line)
+        # Enqueue chat/command with owner and input type
+        if len(self._queue) >= 8:
+            self.query_one(ChatView).append_system("대기열이 가득 찼습니다 (최대 8건)")
+            return
+        owner_id = self.agent.session_id
+        input_type = "command" if line.startswith("/") else "chat"
+        item = {
+            "text": line,
+            "owner_id": owner_id,
+            "input_type": input_type,
+            "model_at_start": self.agent.provider.model,
+            "effort_at_start": self.agent.reasoning_effort,
+        }
+        self._queue.append(item)
+        self.query_one(ChatView).append_system(f"대기열에 추가됨 ({len(self._queue)}건)")
 
     async def _run_shell_line(self, command: str) -> None:
         from vlm_agents_core.shell import ShellManager, ShellRequest
@@ -184,27 +244,89 @@ class VlmAgentsApp(TextualApp):
         while self._queue:
             await self._run_line(self._queue.popleft())
 
+    async def _dispatch_input(self, line: str, *, shell: bool = False) -> None:
+        line = line.strip()
+        if not line:
+            return
+        if shell:
+            await self._run_shell_line(line)
+            return
+        if line in ("/quit", "/exit"):
+            self.exit()
+            return
+        first, rest = split_command(line)
+        # UI commands centralized
+        if first == "/reasoning":
+            if not rest:
+                self.push_screen(ReasoningDialog(self.agent.reasoning_effort), self._apply_reasoning)
+                return
+            from vlm_agents_schema import parse_reasoning
+            try:
+                value = parse_reasoning(rest)
+                self.agent.reasoning_effort = value
+                self.query_one(ChatView).append_system(f"추론 단계 {value} · 다음 요청부터 적용")
+            except ValueError as exc:
+                self.query_one(ChatView).append_system(f"오류 · {exc} (현재 {self.agent.reasoning_effort} 유지)")
+            return
+        if first == "/help":
+            self.push_screen(HelpDialog(query=rest))
+            return
+        if first == "/model":
+            if rest:
+                self.run_worker(self.agent.command("/model " + rest), exclusive=False)
+            else:
+                self.push_screen(ModelDialog(self.agent.provider.ids, self.agent.provider.model), lambda m: self._apply_model(m))
+            return
+        if first == "/sessions":
+            self.push_screen(SessionDialog(self.agent.sessions.list(), self.agent.session_id), self._apply_session)
+            return
+        if first == "/rule":
+            if rest:
+                self.run_worker(self.agent.command("/rule " + rest), exclusive=False)
+            else:
+                self.query_one(ChatView).append_system("조건 · " + (self.agent.rule or "미설정"))
+            return
+        if first == "/detect":
+            if rest:
+                self.run_worker(self.agent.command("/detect " + rest), exclusive=False)
+            else:
+                self.push_screen(WatchDialog(), self._apply_detect)
+            return
+        if first == "/terminal":
+            await self.action_terminal()
+            return
+        if first == "/mcp":
+            self.push_screen(McpDialog(self.agent.session_id))
+            return
+        if first == "/cancel":
+            if self._current_turn_task and not self._current_turn_task.done():
+                self._current_turn_task.cancel()
+                self.query_one(ChatView).append_system("현재 턴 취소됨")
+            else:
+                self.query_one(ChatView).append_system("취소할 턴이 없습니다")
+            return
+        # Enqueue chat/command
+        if len(self._queue) >= 8:
+            self.query_one(ChatView).append_system("대기열이 가득 찼습니다 (최대 8건)")
+            return
+        owner_id = self.agent.session_id
+        input_type = "command" if line.startswith("/") else "chat"
+        item = {
+            "text": line,
+            "owner_id": owner_id,
+            "input_type": input_type,
+            "model_at_start": self.agent.provider.model,
+            "effort_at_start": self.agent.reasoning_effort,
+        }
+        self._queue.append(item)
+        self.query_one(ChatView).append_system(f"대기열에 추가됨 ({len(self._queue)}건)")
+
     def action_palette(self) -> None:
         async def on_pick(command: str | None) -> None:
             if not command:
                 return
-            first = command.split()[0] if command.split() else ""
-            if first == "/model":
-                self.push_screen(ModelDialog(self.agent.provider.ids, self.agent.provider.model),
-                                 lambda model: self._apply_model(model))
-            elif first == "/rule":
-                self.push_screen(WatchDialog(), self._apply_rule)
-            elif first == "/detect":
-                self.push_screen(WatchDialog(), self._apply_detect)
-            elif first == "/sessions":
-                self.push_screen(SessionDialog(self.agent.sessions.list(), self.agent.session_id),
-                                 self._apply_session)
-            elif command == "/mcp":
-                self.push_screen(McpDialog(self.agent.session_id))
-            elif command == "/help":
-                self.push_screen(HelpDialog())
-            else:
-                self.run_worker(self._run_command(command), exclusive=False)
+            # Command from palette is CommandSpec.name only, route through central dispatcher
+            await self._dispatch_input(command)
 
         self.push_screen(CommandPalette(), on_pick)
 
@@ -230,6 +352,7 @@ class VlmAgentsApp(TextualApp):
             from vlm_agents_schema import WatchRule
             rule = WatchRule(
                 prompt=spec["prompt"],
+                interval_sec=int(spec.get("interval_sec", 5)),
                 confirm=int(spec.get("confirm", 2)),
                 cooldown_sec=int(spec.get("cooldown_sec", 60)),
                 severity=str(spec.get("severity", "info"))

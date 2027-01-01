@@ -29,13 +29,18 @@ COMMANDS: tuple[CommandSpec, ...] = (
     CommandSpec("/watch", "감시", "/watch", "저장된 규칙으로 감시 시작"),
     CommandSpec("/events", "감시", "/events", "현재 세션 이벤트 (최대 10건)"),
     CommandSpec("/stop", "감시", "/stop", "감시만 중지 (미리보기·질문 유지)"),
-    CommandSpec("/agent", "대화", "/agent 질문", "읽기 전용 도구로 질의"),
+    CommandSpec("/shell", "셸", "/shell <명령>", "직접 셸 실행 (승인 없음)"),
+    CommandSpec("/jobs", "셸", "/jobs", "셸 작업 목록"),
+    CommandSpec("/output", "셸", "/output <id>", "셸 작업 출력"),
+    CommandSpec("/kill", "셸", "/kill <id>", "셸 작업 종료"),
+    CommandSpec("/agent", "대화", "/agent 질문", "읽기 전용 도구로 질의 (기본) /agent --workspace 질문으로 쓰기 허용"),
     CommandSpec("/sessions", "대화", "/sessions", "세션 목록 (다이얼로그)"),
     CommandSpec("/clear", "대화", "/clear", "채팅 기록만 비우기"),
-    CommandSpec("/cancel", "대화", "/cancel", "현재 대화 취소"),
+    CommandSpec("/cancel", "대화", "/cancel", "현재 대화·도구 턴만 취소 (감시는 /stop)"),
     CommandSpec("/mcp", "연동", "/mcp", "범위 지정 읽기 전용 MCP 도구 상태"),
-    CommandSpec("/help", "도움", "/help [검색어]", "검색 가능한 도움말"),
-    CommandSpec("/quit", "도움", "/quit", "종료", ("/exit",)),
+    CommandSpec("/terminal", "도움", "/terminal", "대화형 PTY 터미널 (F3, POSIX 전용)"),
+    CommandSpec("/help", "도움", "/help [검색어]", "검색 가능한 도움말 (F1)"),
+    CommandSpec("/quit", "도움", "/quit", "종료 (대기열 비우고 프로세스 회수)", ("/exit",)),
 )
 
 BY_NAME = {key: item for item in COMMANDS for key in (item.name, *item.aliases)}

@@ -74,18 +74,30 @@ class Verdict:
 
     @classmethod
     def parse(cls, raw: str) -> "Verdict":
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("이벤트 JSON 형식 불일치")
         text = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", raw.strip())
         try:
             data = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ValueError("이벤트 JSON 형식 불일치") from exc
+        except json.JSONDecodeError:
+            raise ValueError("이벤트 JSON 형식 불일치")
         if not isinstance(data, dict):
             raise ValueError("이벤트 JSON 형식 불일치")
         state = data.get("state")
         summary = data.get("summary")
         if state not in _STATES or not isinstance(summary, str):
             raise ValueError("이벤트 JSON 형식 불일치")
-        return cls(state=state, summary=clean_text(summary).replace("\n", " ")[:180])
+        # Normalize control chars and trim for validation, matching backend/src/watch.ts
+        # Remove control chars for length/emptiness check
+        summary_for_check = re.sub(r"[\x00-\x1f]", "", summary)
+        if not summary_for_check.strip():
+            raise ValueError("이벤트 JSON 형식 불일치")
+        if len(summary_for_check) > 180:
+            raise ValueError("이벤트 JSON 형식 불일치")
+        # Final summary: replace control chars with space, then slice
+        normalized = re.sub(r"[\x00-\x1f]", " ", summary)
+        normalized = normalized.replace("\n", " ").strip()[:180]
+        return cls(state=state, summary=normalized)
 
 
 @dataclass(frozen=True)

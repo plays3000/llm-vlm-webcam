@@ -19,6 +19,19 @@ Screen {
     width: 1fr;
     border: none;
     padding: 1;
+    height: 1fr;
+}
+
+#chat-history {
+    height: 1fr;
+    overflow: auto;
+}
+
+#chat-live {
+    height: auto;
+    min-height: 1;
+    padding: 0 1;
+    color: #e6edf3;
 }
 
 #sidebar {
