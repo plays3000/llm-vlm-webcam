@@ -106,14 +106,15 @@ class HttpServer:
             data = await request.json()
         except Exception:
             return web.json_response({"error": "invalid json"}, status=400)
-        if self.runtime and hasattr(self.runtime, 'watch'):
+        if self.runtime and hasattr(self.runtime, 'update_rule'):
             rule = data.get("rule")
             expected = data.get("expected_revision")
             try:
-                new_rev = await self.runtime.watch.update_rule(rule, expected_revision=expected if expected is not None else self.runtime.watch.revision)
+                res = await self.runtime.update_rule(rule, expected_revision=expected if expected is not None else self.runtime.watch.revision)
+                # also update watch.rule for consistency
                 self.runtime.watch.rule = rule
-                self._events.append({"type": "rule_updated", "revision": new_rev, "rule": rule})
-                return web.json_response({"revision": new_rev, "rule": rule})
+                self._events.append({"type": "rule_updated", "revision": res["revision"], "rule": rule})
+                return web.json_response({"revision": res["revision"], "rule": rule})
             except Exception as e:
                 return web.json_response({"error": str(e)}, status=409)
         return web.json_response({"revision": 1, "rule": data.get("rule")})
@@ -133,12 +134,23 @@ class HttpServer:
         return web.json_response({"status": "stopped"})
 
     async def handle_events(self, request):
-        # Optionally filter by after_id param
         after = request.query.get('after_id')
+        limit = request.query.get('limit')
+        try:
+            limit_int = int(limit) if limit else 100
+        except ValueError:
+            limit_int = 100
         if self.runtime:
-            events = self.runtime.get_events(limit=100)
+            events = self.runtime.get_events(limit=limit_int)
+            # simple after_id filter by index
+            if after:
+                try:
+                    idx = int(after)
+                    events = events[idx+1:]
+                except ValueError:
+                    pass
         else:
-            events = self._events
+            events = self._events[-limit_int:] if self._events else []
         return web.json_response(events)
 
     async def handle_stream(self, request):
