@@ -8,7 +8,6 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { z } from "zod";
 import { errors, jpeg, Problem, question, server, session } from "./http.js";
-import { buildCheckQuestion, parseCheckAnswer } from "./watch.js";
 
 const app = server();
 const tunnel = process.argv.includes("--ssh");
@@ -87,10 +86,16 @@ app.use((req, res, next) => {
     port: Number(target.port) || (isHttps ? 443 : 80),
     path: target.pathname + target.search,
     method: req.method,
-    headers: {
-      ...req.headers,
-      host: target.host,
-    },
+    headers: (() => {
+      const allowed = new Set(['accept','content-type','x-requested-with']);
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(req.headers)) {
+        const lk = k.toLowerCase();
+        if (allowed.has(lk) && typeof v === 'string') out[k] = v;
+      }
+      out['host'] = target.host;
+      return out;
+    })(),
   };
   const client = isHttps ? httpsRequest : httpRequest;
   const proxyReq = client(options, (proxyRes) => {

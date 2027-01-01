@@ -16,7 +16,6 @@ members = [
     "packages/vlm-agents-cli",
     "packages/vlm-agents-server",
     "packages/vlm-agents-sdk",
-    "packages/vlm-agents-plugin",
 ]
 
 [tool.uv.sources]
@@ -26,4 +25,3 @@ vlm-agents-core = { workspace = true }
 vlm-agents-cli = { workspace = true }
 vlm-agents-server = { workspace = true }
 vlm-agents-sdk = { workspace = true }
-vlm-agents-plugin = { workspace = true }

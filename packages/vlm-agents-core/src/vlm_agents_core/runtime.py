@@ -27,6 +27,7 @@ class AgentRuntime:
         self._ledger = None
         self._last_check = 0.0
         self._model_connected = False
+        self._provider = None
 
     async def start(self): 
         self.status = "running"
@@ -157,7 +158,7 @@ class AgentRuntime:
                             pass
                     if ledger is None:
                         ledger = EventLedger("/tmp/vlm_runtime_ledger.db")
-                    provider = _StubProvider()
+                    provider = self._provider or _StubProvider()
                     try:
                         watcher = LampWatcher(provider, ledger, rule, owner_session_id=secrets.token_hex(16))
                     except Exception:

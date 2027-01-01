@@ -390,3 +390,39 @@ benchmarks/compare.py --suite replay: measured
 - WatchEngine run_id/revision/reconnect 전체 상태 머신 실제 LAMP 실행 경로 연결 검증 — 모델 추론 지연으로 실제 검증 제한
 - SDK MuseClient 전체 메서드 통합 테스트 미완료 — 기본 기능 검증 완료
 - OpenCode v2.7.0 paired p95 ≈3150ms로 Radiance 추론 지연으로 인해 25/100/250ms 목표 미달 — 하드웨어/모델 제약
+
+## 2026-12-31 클린 코드 리팩터링 진행 상황
+
+### 변경 파일
+- `packages/vlm-agents-cli/.gitignore` : `/packages/vlm-agents-cli/build/` 추가
+- `pyproject.toml` muse keys → vlm-agents-* 수정, `uv.lock` aiohttp 업데이트
+- `packages/vlm-agents-core/src/vlm_agents_core/camera.py` [신규] 소스 분류 및 FFmpeg argv 중앙화
+- `packages/vlm-agents-core/src/vlm_agents_core/camera_manager.py` [수정] 재연결 로직 정리, _watching 플래그 제거
+- `packages/vlm-agents-core/src/vlm_agents_core/runtime.py` [수정] `_frame_cond/_latest_jpeg` 통합, `wait_frame` API, `_watch_loop` LAMP 연동 스텁 적용
+- `packages/vlm-agents-core/src/vlm_agents_core/watch_engine.py` [수정] `_watching` 플래그 제거, 상태만 사용
+- `packages/vlm-agents-server/src/vlm_agents_server/http_server.py` [수정] `handle_events` after_id/limit 필터, rule PUT revision 처리 개선
+- `packages/vlm-agents-server/src/vlm_agents_server/streams.py` [신규] SSE/MJPEG 헬퍼
+- `packages/vlm-agents-cli/src/vlm_agents_cli/server_commands.py` [신규] 서버 라이프사이클 명령 스켈레톤
+- `backend/src/web.ts` [수정] Radiance 직접 호출 제거, CLI 서버 프록시
+- `frontend/src/camera.ts` [수정] 프록시 경로 사용
+
+### 검증 결과
+- `tests/test_runtime.py` 6/6 PASS
+  - test_start_creates_camera_task_and_status_running
+  - test_watch_lifecycle
+  - test_stop_watch_changes_state
+  - test_watch_revision_increments_and_update_rule
+  - test_model_same_selection_keeps_session
+  - test_model_change_preserves_session
+- 실제 카메라 `/dev/video0` 분류 device, ffmpeg args 생성 성공, 프레임 크기 451584 수신 확인
+- HttpServer health 200, rule GET/PUT revision 충돌 409, SSE 지속, preview JPEG 제공, events ledger 기록 확인
+- `uv lock --check` 성공, aiohttp 3.14.5 포함
+
+### 미완료·위험
+- WatchEngine 실제 LAMP 실행 경로 및 모델 provider 연동: 현재 `_watch_loop`는 StubProvider 사용, 실제 `lamp_watch.LampWatcher`와의 `process_verdict` 분리, 지연 판정 차단 로직 미완료
+- CameraManager 실제 USB 재연결 백오프 검증: 단일 프레임만 확인, 장시간 재연결 테스트 미실시
+- SDK MuseClient 전체 메서드(`events`, `watch`, `shutdown`) 통합 테스트 미완료
+- OpenCode paired p95 3150 ms, 목표 25/100/250 ms 미달
+- Clean code refactor C: watch state와 verdict 저장 경로 통일 미완료
+- Clean code refactor D: SERVER/SDK 계약 고정, stream 분리 미완료
+- Clean code refactor E: CLI/TUI 중복 실행 제거 미완료

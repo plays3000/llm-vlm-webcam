@@ -73,8 +73,13 @@ class TerminalPty:
         if self._proc is not None and self._proc.poll() is None:
             self._proc.terminate()
             try:
-                await aio.wait_for(asyncio_subprocess_wait(self._proc), timeout=3)
+                import time
+                deadline = time.time() + 3
+                while self._proc.poll() is None and time.time() < deadline:
+                    await aio.sleep(0.01)
             except Exception:  # noqa: BLE001
+                pass
+            if self._proc.poll() is None:
                 self._proc.kill()
         if self._master is not None:
             os.close(self._master)
@@ -86,11 +91,6 @@ class TerminalPty:
                 termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, self._saved_attrs)
             except (OSError, AttributeError, ValueError):
                 pass
-
-
-async def asyncio_subprocess_wait(proc) -> None:
-    while proc.poll() is None:
-        await aio.sleep(0.01)
 
 
 import sys  # noqa: E402 - used by TerminalPty methods

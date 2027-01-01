@@ -7,7 +7,6 @@ members = [
     "vlm-agents",
     "vlm-agents-cli",
     "vlm-agents-core",
-    "vlm-agents-plugin",
     "vlm-agents-protocol",
     "vlm-agents-schema",
     "vlm-agents-sdk",
@@ -932,17 +931,6 @@ requires-dist = [
     { name = "vlm-agents-protocol", editable = "packages/vlm-agents-protocol" },
     { name = "vlm-agents-schema", editable = "packages/vlm-agents-schema" },
 ]
-
-[[package]]
-name = "vlm-agents-plugin"
-version = "0.1.0"
-source = { editable = "packages/vlm-agents-plugin" }
-dependencies = [
-    { name = "vlm-agents-core" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "vlm-agents-core", editable = "packages/vlm-agents-core" }]
 
 [[package]]
 name = "vlm-agents-protocol"
