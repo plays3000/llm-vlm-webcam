@@ -115,6 +115,7 @@ class AgentRuntime:
             watcher = None
             ledger = None
             last_check = 0.0
+            last_revision = None
             # Use existing condition for frame notifications
             while self.watch.state == "watching":
                 # Wait for a new frame or state change
@@ -145,8 +146,15 @@ class AgentRuntime:
                     except Exception:
                         await asyncio.sleep(0.05)
                         continue
-                # Lazy init watcher & ledger
-                if watcher is None:
+                # Detect revision change and recreate watcher
+                current_rev = self.watch.revision
+                if watcher is None or last_revision != current_rev:
+                    # Cleanup previous watcher
+                    if watcher is not None:
+                        try:
+                            await watcher.stop()
+                        except Exception:
+                            pass
                     if ledger is None:
                         ledger = EventLedger("/tmp/vlm_runtime_ledger.db")
                     provider = _StubProvider()
@@ -156,6 +164,7 @@ class AgentRuntime:
                         # If initialization fails, skip processing
                         await asyncio.sleep(0.05)
                         continue
+                    last_revision = current_rev
                 # Push latest frame if available
                 jpeg_bytes = self._latest_jpeg
                 if jpeg_bytes:
